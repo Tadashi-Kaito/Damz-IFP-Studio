@@ -224,9 +224,12 @@ class MainActivity : Activity() {
             } else if (frame == null || frame !in 0 until current.frameCount || x == null || y == null || z == null) {
                 toast("Periksa frame dan nilai rotasi.")
             } else {
+                // One pose per bone per frame: adding again edits the existing pose.
+                current.keyframes.removeAll { it.bone == boneName && it.frame == frame }
                 current.keyframes += DraftKeyframe(boneName, frame, x, y, z)
                 current.keyframes.sortWith(compareBy<DraftKeyframe> { it.bone }.thenBy { it.frame })
                 render()
+                toast("Pose keyframe disimpan.")
             }
         }, lp(bottom = 12))
 
@@ -497,10 +500,12 @@ class MainActivity : Activity() {
                 val projectName = name.text.toString().trim()
                 val frameCount = frames.text.toString().toIntOrNull()
                 val frameRate = fps.text.toString().toIntOrNull()
-                if (projectName.isBlank() || frameCount == null || frameCount !in 1..3000 ||
-                    frameRate == null || frameRate !in 1..120
+                val validProjectName = projectName.isNotEmpty() && projectName.length <= 24 &&
+                    projectName.all { it.code in 32..126 }
+                if (!validProjectName || frameCount == null || frameCount !in 1..3000 ||
+                    frameRate == null || frameRate !in 1..60
                 ) {
-                    toast("Nama, frame (1-3000), atau FPS (1-120) tidak valid.")
+                    toast("Nama harus 1-24 karakter ASCII, frame 1-3000, dan FPS 1-60.")
                 } else {
                     draft = AnimationDraft(projectName, frameRate, frameCount)
                     render()
