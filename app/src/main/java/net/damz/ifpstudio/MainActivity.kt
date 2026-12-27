@@ -103,38 +103,72 @@ class MainActivity : Activity() {
 
     private fun renderImportedFile(report: IfpReport) {
         val card = panel()
-        card.addView(text("FILE YANG DIMUAT", 11, ACCENT, true), lp(bottom = 8))
+        card.addView(text("IFP INSPECTOR", 11, ACCENT, true), lp(bottom = 8))
         card.addView(text(loadedName.ifBlank { "animation.ifp" }, 17, TEXT, true), lp(bottom = 4))
-        card.addView(text("${formatBytes(report.fileSize)}  •  ${if (report.isAnp3) "Header ANP3" else "Format belum dikenali"}", 13, MUTED), lp(bottom = 10))
-        card.addView(text("Chunk ditemukan: ${report.chunks.size}", 13, TEXT), lp(bottom = 4))
-        card.addView(text("Root size field: ${report.declaredRootSize ?: "—"}", 12, MUTED), lp(bottom = 8))
+        card.addView(text("${formatBytes(report.fileSize)}  •  ${report.format}", 13, MUTED), lp(bottom = 8))
 
-        card.addView(text("NAME entries", 14, TEXT, true), lp(bottom = 4))
-        if (report.nameEntries.isEmpty()) {
-            card.addView(text("Belum ada NAME entry yang bisa dikenali oleh inspector.", 12, MUTED), lp(bottom = 8))
+        if (report.internalName.isNotBlank()) {
+            card.addView(text("Animation block: ${report.internalName}", 13, TEXT), lp(bottom = 4))
+        }
+        card.addView(text(
+            "${report.animations.size} animasi  •  ${report.totalBoneTracks} bone tracks  •  ${report.totalKeyframes} keyframes",
+            13, TEXT, true
+        ), lp(bottom = 10))
+
+        if (report.animations.isEmpty()) {
+            card.addView(text(
+                "Belum ada daftar animasi yang dapat ditampilkan. Untuk saat ini parser membaca ANP3; format ANPK legacy belum didukung.",
+                12, MUTED
+            ), lp(bottom = 8))
         } else {
-            report.nameEntries.take(40).forEachIndexed { index, name ->
-                card.addView(text("${index + 1}.  $name", 13, TEXT), lp(bottom = 3))
+            report.animations.take(60).forEachIndexed { animationIndex, animation ->
+                val section = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(11), dp(10), dp(11), dp(10))
+                    background = rounded(0xFF222D39.toInt(), 12)
+                }
+                section.addView(text(
+                    "${animationIndex + 1}.  ${animation.name}",
+                    14, TEXT, true
+                ), lp(bottom = 4))
+                section.addView(text(
+                    "${animation.boneTracks.size} bone tracks  •  ${animation.actualFrameDataSize} B frame data  •  flags ${animation.flags}",
+                    11, MUTED
+                ), lp(bottom = 7))
+
+                animation.boneTracks.take(32).forEach { bone ->
+                    val translationLabel = if (bone.hasTranslation) "rotation + translation" else "rotation only"
+                    section.addView(text(
+                        "• ${bone.name}  [ID ${bone.boneId}]",
+                        12, TEXT, true
+                    ), lp(bottom = 1))
+                    section.addView(text(
+                        "  ${bone.frameCount} frames  •  ${bone.frameTypeName}  •  ${if (bone.isCompressed) "compressed" else "uncompressed"}  •  $translationLabel",
+                        10, MUTED
+                    ), lp(bottom = 2))
+
+                    val sample = bone.keyframes.firstOrNull()
+                    if (sample != null) {
+                        section.addView(text(
+                            "  first frame: t=${String.format("%.3f", sample.cumulativeTimeSeconds)}s  q=(${String.format("%.3f", sample.rotationX)}, ${String.format("%.3f", sample.rotationY)}, ${String.format("%.3f", sample.rotationZ)}, ${String.format("%.3f", sample.rotationW)})" +
+                                if (bone.hasTranslation) "  p=(${String.format("%.3f", sample.positionX)}, ${String.format("%.3f", sample.positionY)}, ${String.format("%.3f", sample.positionZ)})" else "",
+                            10, MUTED
+                        ), lp(bottom = 5))
+                    }
+                }
+                if (animation.boneTracks.size > 32) {
+                    section.addView(text("+ ${animation.boneTracks.size - 32} bone tracks lainnya", 10, MUTED), lp(top = 3))
+                }
+                card.addView(section, lp(bottom = 9))
             }
-            if (report.nameEntries.size > 40) {
-                card.addView(text("+ ${report.nameEntries.size - 40} nama lainnya", 12, MUTED), lp(bottom = 6))
+            if (report.animations.size > 60) {
+                card.addView(text("+ ${report.animations.size - 60} animasi lainnya", 11, MUTED), lp(bottom = 8))
             }
         }
 
-        card.addView(text("CHUNK DIRECTORY", 14, TEXT, true), lp(top = 12, bottom = 5))
-        if (report.chunks.isEmpty()) {
-            card.addView(text("Tidak ada chunk yang terdeteksi.", 12, MUTED), lp())
-        } else {
-            report.chunks.take(28).forEach { chunk ->
-                val indent = "  ".repeat((chunk.depth - 1).coerceAtLeast(0))
-                card.addView(text("$indent${chunk.tag}   offset ${chunk.offset}   ${chunk.payloadSize} B", 11, MUTED), lp(bottom = 2))
-            }
-            if (report.chunks.size > 28) {
-                card.addView(text("+ ${report.chunks.size - 28} chunk lainnya", 11, MUTED), lp(top = 3))
-            }
+        if (!report.warning.isNullOrBlank()) {
+            card.addView(text(report.warning, 11, 0xFFFFC978.toInt()), lp(top = 8))
         }
-
-        card.addView(text(report.warning ?: "", 12, 0xFFFFC978.toInt()), lp(top = 12))
         card.addView(actionButton("EXPORT SALINAN IFP ASLI", 0xFF2A3948.toInt()) { exportOriginal() }, lp(top = 12))
         page.addView(card, lp(top = 14))
     }
