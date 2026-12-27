@@ -10,12 +10,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
@@ -181,16 +179,10 @@ class MainActivity : Activity() {
         card.addView(text(current.name, 19, TEXT, true), lp(bottom = 3))
         card.addView(text("${current.frameCount} frames  •  ${current.fps} FPS  •  ${current.frameCount.toFloat() / current.fps} detik", 12, MUTED), lp(bottom = 14))
 
-        card.addView(text("Tambah keyframe rotasi bone", 14, TEXT, true), lp(bottom = 8))
-        val bones = listOf(
-            "root", "pelvis", "spine", "neck", "head",
-            "left_upper_arm", "left_forearm", "right_upper_arm", "right_forearm",
-            "left_thigh", "left_calf", "right_thigh", "right_calf"
-        )
-        val spinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, bones)
-        }
-        card.addView(spinner, lp(bottom = 8))
+        card.addView(text("Tambah keyframe rotasi bone", 14, TEXT, true), lp(bottom = 4))
+        card.addView(text("Gunakan nama bone/frame yang sama persis dengan skeleton DFF yang dipakai GTA SA.", 11, MUTED), lp(bottom = 8))
+        val boneNameInput = editField("Nama bone (maks. 24 karakter ASCII)", "Root", InputType.TYPE_CLASS_TEXT)
+        card.addView(boneNameInput, lp(bottom = 8))
 
         val frameInput = editField("Frame (0-${current.frameCount - 1})", "0", InputType.TYPE_CLASS_NUMBER)
         card.addView(frameInput, lp(bottom = 7))
@@ -213,11 +205,15 @@ class MainActivity : Activity() {
             val x = rx.text.toString().toFloatOrNull()
             val y = ry.text.toString().toFloatOrNull()
             val z = rz.text.toString().toFloatOrNull()
-            if (frame == null || frame !in 0 until current.frameCount || x == null || y == null || z == null) {
+            val boneName = boneNameInput.text.toString().trim()
+            val validBoneName = boneName.isNotEmpty() && boneName.length <= 24 && boneName.all { it.code in 32..126 }
+            if (!validBoneName) {
+                toast("Nama bone harus 1-24 karakter ASCII.")
+            } else if (frame == null || frame !in 0 until current.frameCount || x == null || y == null || z == null) {
                 toast("Periksa frame dan nilai rotasi.")
             } else {
-                current.keyframes += DraftKeyframe(spinner.selectedItem.toString(), frame, x, y, z)
-                current.keyframes.sortBy { it.frame }
+                current.keyframes += DraftKeyframe(boneName, frame, x, y, z)
+                current.keyframes.sortWith(compareBy<DraftKeyframe> { it.bone }.thenBy { it.frame })
                 render()
             }
         }, lp(bottom = 12))
