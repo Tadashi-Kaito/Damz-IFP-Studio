@@ -147,6 +147,54 @@ class IfpParserTest {
     }
 
     @Test
+    fun writerExportsCompressedRootTranslationAndRoundTrips() {
+        val bytes = Anp3Writer.encode(
+            blockName = "damz",
+            animationName = "walk",
+            fps = 30,
+            frameCount = 20,
+            tracks = listOf(
+                DraftBoneTrack(
+                    name = "Root",
+                    keyframes = listOf(
+                        DraftPose(
+                            frame = 0,
+                            rotationX = 0f,
+                            rotationY = 0f,
+                            rotationZ = 0f,
+                            positionX = 1f,
+                            positionY = -0.5f,
+                            positionZ = 0.25f
+                        ),
+                        DraftPose(
+                            frame = 10,
+                            rotationX = 0f,
+                            rotationY = 0f,
+                            rotationZ = 0f,
+                            positionX = 2f,
+                            positionY = 0f,
+                            positionZ = 1f
+                        )
+                    ),
+                    hasTranslation = true
+                )
+            )
+        )
+
+        val report = IfpParser.inspect(bytes)
+        val track = report.animations.single().boneTracks.single()
+
+        assertEquals(4, track.frameType)
+        assertTrue(track.hasTranslation)
+        assertEquals(2, track.keyframes.size)
+        assertEquals(1f, track.keyframes.first().positionX, 0.001f)
+        assertEquals(-0.5f, track.keyframes.first().positionY, 0.001f)
+        assertEquals(0.25f, track.keyframes.first().positionZ, 0.001f)
+        assertEquals(2f, track.keyframes.last().positionX, 0.001f)
+        assertEquals(1f, track.keyframes.last().positionZ, 0.001f)
+    }
+
+    @Test
     fun writerRejectsFpsAboveCompressedTimeResolution() {
         var failed = false
         try {
