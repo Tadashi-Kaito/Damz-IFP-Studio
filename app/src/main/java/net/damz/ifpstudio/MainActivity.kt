@@ -57,6 +57,7 @@ class MainActivity : Activity() {
     private var pendingIfpBytes: ByteArray? = null
     private var editingKeyframe: DraftKeyframe? = null
     private var selectedTimelineFrame: Int = 0
+    private var skeletonPreview: SkeletonPreviewView? = null
 
     companion object {
         private const val REQUEST_OPEN_IFP = 1001
@@ -200,8 +201,11 @@ class MainActivity : Activity() {
         card.addView(text("${current.frameCount} frames  •  ${current.fps} FPS  •  ${current.frameCount.toFloat() / current.fps} detik", 12, MUTED), lp(bottom = 14))
 
         card.addView(text("3D SKELETON PREVIEW", 11, ACCENT, true), lp(bottom = 7))
+        val preview = SkeletonPreviewView(this)
+        skeletonPreview = preview
+        updateSkeletonPreview(current, selectedPose?.frame ?: selectedTimelineFrame)
         card.addView(
-            SkeletonPreviewView(this),
+            preview,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(250)).apply {
                 bottomMargin = dp(14)
             }
@@ -239,6 +243,7 @@ class MainActivity : Activity() {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     selectedTimelineFrame = progress
                     frameReadout.text = "TIMELINE  •  FRAME $progress / ${current.frameCount - 1}"
+                    updateSkeletonPreview(current, progress)
                     if (fromUser) frameInput.setText(progress.toString())
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
@@ -363,9 +368,34 @@ class MainActivity : Activity() {
             draft = null
             editingKeyframe = null
             selectedTimelineFrame = 0
+            skeletonPreview = null
             render()
         })
         page.addView(card, lp(top = 14))
+    }
+
+    private fun updateSkeletonPreview(current: AnimationDraft, frame: Int) {
+        val pose = mutableMapOf<String, FloatArray>()
+        current.keyframes.groupBy { it.bone }.forEach { (bone, source) ->
+            val keys = source.sortedBy { it.frame }
+            if (keys.isEmpty()) return@forEach
+            val before = keys.lastOrNull { it.frame <= frame } ?: keys.first()
+            val after = keys.firstOrNull { it.frame >= frame } ?: before
+            val amount = if (after.frame == before.frame) 0f
+                else ((frame - before.frame).toFloat() / (after.frame - before.frame).toFloat()).coerceIn(0f, 1f)
+
+            fun interpolateAngle(from: Float, to: Float): Float {
+                val shortestDelta = ((to - from + 540f) % 360f) - 180f
+                return from + shortestDelta * amount
+            }
+
+            pose[bone] = floatArrayOf(
+                interpolateAngle(before.rx, after.rx),
+                interpolateAngle(before.ry, after.ry),
+                interpolateAngle(before.rz, after.rz)
+            )
+        }
+        skeletonPreview?.setBonePose(pose)
     }
 
     private fun openIfpPicker() {
