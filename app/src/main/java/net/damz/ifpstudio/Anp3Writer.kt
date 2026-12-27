@@ -12,12 +12,16 @@ data class DraftPose(
     val frame: Int,
     val rotationX: Float,
     val rotationY: Float,
-    val rotationZ: Float
+    val rotationZ: Float,
+    val positionX: Float = 0f,
+    val positionY: Float = 0f,
+    val positionZ: Float = 0f
 )
 
 data class DraftBoneTrack(
     val name: String,
-    val keyframes: List<DraftPose>
+    val keyframes: List<DraftPose>,
+    val hasTranslation: Boolean = false
 )
 
 /**
@@ -68,6 +72,9 @@ object Anp3Writer {
                 require(pose.rotationX.isFinite() && pose.rotationY.isFinite() && pose.rotationZ.isFinite()) {
                     "Rotasi bone '$boneName' mengandung nilai tidak valid."
                 }
+                require(pose.positionX.isFinite() && pose.positionY.isFinite() && pose.positionZ.isFinite()) {
+                    "Translasi bone '$boneName' mengandung nilai tidak valid."
+                }
 
                 val q = eulerXyzToQuaternion(
                     pose.rotationX.toDouble(),
@@ -88,10 +95,20 @@ object Anp3Writer {
                     require(timeTicks > 0) { "Jarak waktu keyframe terlalu rapat untuk resolusi ANP3 1/60 detik." }
                 }
                 frameData.writeI16(timeTicks)
+                if (track.hasTranslation) {
+                    frameData.writeI16(quantizeSigned(pose.positionX.toDouble(), 1024f, "posisi X"))
+                    frameData.writeI16(quantizeSigned(pose.positionY.toDouble(), 1024f, "posisi Y"))
+                    frameData.writeI16(quantizeSigned(pose.positionZ.toDouble(), 1024f, "posisi Z"))
+                }
                 previousFrame = pose.frame
             }
 
-            EncodedTrack(boneName, poses.size, frameData.toByteArray())
+            EncodedTrack(
+                name = boneName,
+                frameCount = poses.size,
+                frameType = if (track.hasTranslation) 4 else FRAME_TYPE_COMPRESSED_ROTATION,
+                frameData = frameData.toByteArray()
+            )
         }
 
         val totalFrameBytes = encodedTracks.sumOf { it.frameData.size.toLong() }
@@ -110,7 +127,7 @@ object Anp3Writer {
 
         encodedTracks.forEach { track ->
             output.writeFixedString(track.name, 24)
-            output.writeU32(FRAME_TYPE_COMPRESSED_ROTATION)
+            output.writeU32(track.frameType)
             output.writeU32(track.frameCount)
             output.writeU32(-1) // Use the sequence name rather than a numeric bone tag.
             output.write(track.frameData)
@@ -125,6 +142,7 @@ object Anp3Writer {
     private data class EncodedTrack(
         val name: String,
         val frameCount: Int,
+        val frameType: Int,
         val frameData: ByteArray
     )
 
