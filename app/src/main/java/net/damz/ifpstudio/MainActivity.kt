@@ -16,6 +16,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -49,6 +55,8 @@ class MainActivity : Activity() {
         private const val REQUEST_EXPORT_IFP = 1002
         private const val REQUEST_SAVE_PROJECT = 1003
         private const val REQUEST_EXPORT_DRAFT = 1004
+        private const val REQUEST_OPEN_PROJECT = 1005
+        private const val MAX_PROJECT_BYTES = 8 * 1024 * 1024
         private const val MAX_FILE_BYTES = 128 * 1024 * 1024
         private const val BG = 0xFF10151D.toInt()
         private const val PANEL = 0xFF1A222D.toInt()
@@ -90,6 +98,7 @@ class MainActivity : Activity() {
         page.addView(intro, lp(bottom = 14))
 
         page.addView(actionButton("IMPORT FILE IFP", ACCENT) { openIfpPicker() }, lp(bottom = 8))
+        page.addView(actionButton("BUKA PROJECT (.JSON)", 0xFF2A3948.toInt()) { openProjectPicker() }, lp(bottom = 8))
         page.addView(actionButton("BUAT PROJECT ANIMASI", 0xFF2A3948.toInt()) { showNewProjectDialog() }, lp(bottom = 8))
 
         if (loadedReport != null) renderImportedFile(loadedReport!!)
@@ -159,6 +168,9 @@ class MainActivity : Activity() {
                 if (animation.boneTracks.size > 32) {
                     section.addView(text("+ ${animation.boneTracks.size - 32} bone tracks lainnya", 10, MUTED), lp(top = 3))
                 }
+                section.addView(actionButton("BUAT DRAFT DARI ANIMASI INI", 0xFF2A3948.toInt()) {
+                    makeDraftFromImportedAnimation(animation)
+                }, lp(top = 8))
                 card.addView(section, lp(bottom = 9))
             }
             if (report.animations.size > 60) {
@@ -260,6 +272,127 @@ class MainActivity : Activity() {
             type = "*/*"
         }
         startActivityForResult(intent, REQUEST_OPEN_IFP)
+    }
+
+    private fun openProjectPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+        }
+        startActivityForResult(intent, REQUEST_OPEN_PROJECT)
+    }
+
+    private fun readProject(uri: Uri) {
+        Thread {
+            try {
+                val output = ByteArrayOutputStream()
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val buffer = ByteArray(4096)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_PROJECT_BYTES) { "Project melebihi batas 8 MB." }
+                        output.write(buffer, 0, count)
+                    }
+                } ?: throw IllegalStateException("Project tidak dapat dibuka.")
+
+                val json = JSONObject(output.toString(Charsets.UTF_8.name()))
+                require(json.optString("format") == "DamzIFPStudioProject") {
+                    "File bukan project Damz IFP Studio."
+                }
+                require(json.optInt("version", -1) == 1) { "Versi project tidak didukung." }
+
+                val name = json.getString("name").trim()
+                val fps = json.getInt("fps")
+                val frameCount = json.getInt("frameCount")
+                require(name.isNotEmpty() && name.length <= 24 && name.all { it.code in 32..126 }) {
+                    "Nama animasi harus 1-24 karakter ASCII."
+                }
+                require(fps in 1..60) { "FPS project harus 1-60." }
+                require(frameCount in 1..3000) { "Durasi project harus 1-3000 frame." }
+
+                val sourceKeys = json.getJSONArray("keyframes")
+                require(sourceKeys.length() <= 100000) { "Project memiliki terlalu banyak keyframe." }
+                val loadedKeys = mutableListOf<DraftKeyframe>()
+                for (index in 0 until sourceKeys.length()) {
+                    val item = sourceKeys.getJSONObject(index)
+                    val bone = item.getString("bone").trim()
+                    val frame = item.getInt("frame")
+                    val rx = item.getDouble("rotationX").toFloat()
+                    val ry = item.getDouble("rotationY").toFloat()
+                    val rz = item.getDouble("rotationZ").toFloat()
+                    require(bone.isNotEmpty() && bone.length <= 24 && bone.all { it.code in 32..126 }) {
+                        "Nama bone pada keyframe $index tidak valid."
+                    }
+                    require(frame in 0 until frameCount) { "Frame $frame berada di luar durasi project." }
+                    require(rx.isFinite() && ry.isFinite() && rz.isFinite()) { "Rotasi pada keyframe $index tidak valid." }
+                    loadedKeys += DraftKeyframe(bone, frame, rx, ry, rz)
+                }
+
+                runOnUiThread {
+                    draft = AnimationDraft(name, fps, frameCount, loadedKeys)
+                    render()
+                    toast("Project berhasil dibuka: $name")
+                }
+            } catch (error: Exception) {
+                runOnUiThread { toast("Gagal membuka project: ${error.message ?: "format tidak valid"}") }
+            }
+        }.start()
+    }
+
+    private fun makeDraftFromImportedAnimation(animation: IfpAnimation) {
+        try {
+            val imported = mutableListOf<DraftKeyframe>()
+            var maximumFrame = 0
+            animation.boneTracks.forEach { track ->
+                val keyByFrame = linkedMapOf<Int, DraftKeyframe>()
+                track.keyframes.forEach { key ->
+                    val frame = (max(0f, key.cumulativeTimeSeconds) * 60f).roundToInt()
+                    val angles = quaternionToEulerDegrees(
+                        key.rotationX, key.rotationY, key.rotationZ, key.rotationW
+                    )
+                    keyByFrame[frame] = DraftKeyframe(
+                        bone = track.name,
+                        frame = frame,
+                        rx = angles[0],
+                        ry = angles[1],
+                        rz = angles[2]
+                    )
+                    maximumFrame = max(maximumFrame, frame)
+                }
+                imported += keyByFrame.values
+            }
+            require(imported.isNotEmpty()) { "Animasi ini tidak memiliki keyframe." }
+            val safeFrameCount = (maximumFrame + 1).coerceIn(1, 3000)
+            require(maximumFrame < 3000) { "Durasi animasi melebihi batas editor 3000 frame." }
+            draft = AnimationDraft(animation.name.take(24), 60, safeFrameCount, imported)
+            render()
+            toast("Animasi dimuat sebagai draft. Periksa nama bone sebelum export.")
+        } catch (error: Exception) {
+            toast("Tidak dapat membuat draft: ${error.message ?: "data animasi tidak valid"}")
+        }
+    }
+
+    private fun quaternionToEulerDegrees(x: Float, y: Float, z: Float, w: Float): FloatArray {
+        val sinRollCosPitch = 2.0 * (w.toDouble() * x + y.toDouble() * z)
+        val cosRollCosPitch = 1.0 - 2.0 * (x.toDouble() * x + y.toDouble() * y)
+        val roll = atan2(sinRollCosPitch, cosRollCosPitch)
+
+        val sinPitch = (2.0 * (w.toDouble() * y - z.toDouble() * x)).coerceIn(-1.0, 1.0)
+        val pitch = asin(sinPitch)
+
+        val sinYawCosPitch = 2.0 * (w.toDouble() * z + x.toDouble() * y)
+        val cosYawCosPitch = 1.0 - 2.0 * (y.toDouble() * y + z.toDouble() * z)
+        val yaw = atan2(sinYawCosPitch, cosYawCosPitch)
+
+        val toDegrees = 180.0 / Math.PI
+        return floatArrayOf(
+            (roll * toDegrees).toFloat(),
+            (pitch * toDegrees).toFloat(),
+            (yaw * toDegrees).toFloat()
+        )
     }
 
     private fun exportOriginal() {
@@ -390,6 +523,7 @@ class MainActivity : Activity() {
                 pendingProjectJson?.toByteArray(Charsets.UTF_8),
                 "Project berhasil disimpan."
             )
+            REQUEST_OPEN_PROJECT -> readProject(uri)
             REQUEST_EXPORT_DRAFT -> {
                 writeBytes(uri, pendingIfpBytes, "File ANP3 berhasil diekspor. Uji di GTA SA Android sebelum digunakan.")
                 pendingIfpBytes = null
