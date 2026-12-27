@@ -21,7 +21,7 @@ class SkeletonPreviewView @JvmOverloads constructor(
 
     private data class Point3(val x: Float, val y: Float, val z: Float)
 
-    private val joints = linkedMapOf(
+    private val restJoints = linkedMapOf(
         "pelvis" to Point3(0f, -0.10f, 0f),
         "spine" to Point3(0f, 0.18f, 0f),
         "chest" to Point3(0f, 0.47f, 0f),
@@ -87,6 +87,12 @@ class SkeletonPreviewView @JvmOverloads constructor(
 
     private var yaw = -0.35f
     private var pitch = 0.12f
+    private var bonePose: Map<String, FloatArray> = emptyMap()
+
+    fun setBonePose(poses: Map<String, FloatArray>) {
+        bonePose = poses.mapKeys { normalizeBoneName(it.key) }
+        invalidate()
+    }
     private var lastX = 0f
     private var lastY = 0f
     private val density = resources.displayMetrics.density
@@ -111,7 +117,8 @@ class SkeletonPreviewView @JvmOverloads constructor(
         canvas.drawLine(centerX - scale * 0.46f, floor.second, centerX + scale * 0.46f, floor.second, groundPaint)
         canvas.drawCircle(centerX, floor.second, dp(2f), groundPaint)
 
-        val projected = joints.mapValues { (_, p) -> project(p, centerX, centerY, scale) }
+        val posedJoints = buildPosedJoints()
+        val projected = posedJoints.mapValues { (_, p) -> project(p, centerX, centerY, scale) }
         bones.forEach { (from, to) ->
             val a = projected[from] ?: return@forEach
             val b = projected[to] ?: return@forEach
@@ -125,6 +132,79 @@ class SkeletonPreviewView @JvmOverloads constructor(
         canvas.drawText("3D REFERENCE RIG", dp(12f), dp(20f), labelPaint)
         canvas.drawText("Drag to rotate • DFF mapping not loaded", dp(12f), height - dp(10f), labelPaint)
     }
+
+    private fun buildPosedJoints(): Map<String, Point3> {
+        val points = restJoints.toMutableMap()
+
+        fun angles(vararg aliases: String): FloatArray {
+            aliases.forEach { alias ->
+                val found = bonePose[normalizeBoneName(alias)]
+                if (found != null) return found
+            }
+            return floatArrayOf(0f, 0f, 0f)
+        }
+
+        fun rotate(pointsToMove: List<String>, pivotName: String, rotation: FloatArray) {
+            val pivot = points[pivotName] ?: return
+            pointsToMove.forEach { name ->
+                val point = points[name] ?: return@forEach
+                points[name] = rotatePointAround(point, pivot, rotation)
+            }
+        }
+
+        // Apply trunk pose first, then limb pose in parent-to-child order.
+        rotate(
+            listOf("chest", "neck", "head", "left_shoulder", "left_elbow", "left_wrist",
+                "right_shoulder", "right_elbow", "right_wrist"),
+            "spine",
+            angles("spine", "spine1", "torso")
+        )
+        rotate(listOf("head"), "neck", angles("head"))
+        rotate(listOf("left_elbow", "left_wrist"), "left_shoulder",
+            angles("leftupperarm", "left_upper_arm", "lupperarm", "leftarm"))
+        rotate(listOf("left_wrist"), "left_elbow",
+            angles("leftforearm", "left_forearm", "lforearm"))
+        rotate(listOf("right_elbow", "right_wrist"), "right_shoulder",
+            angles("rightupperarm", "right_upper_arm", "rupperarm", "rightarm"))
+        rotate(listOf("right_wrist"), "right_elbow",
+            angles("rightforearm", "right_forearm", "rforearm"))
+        rotate(listOf("left_knee", "left_ankle", "left_toe"), "left_hip",
+            angles("leftthigh", "left_thigh", "lthigh"))
+        rotate(listOf("left_ankle", "left_toe"), "left_knee",
+            angles("leftcalf", "left_calf", "lcalf"))
+        rotate(listOf("right_knee", "right_ankle", "right_toe"), "right_hip",
+            angles("rightthigh", "right_thigh", "rthigh"))
+        rotate(listOf("right_ankle", "right_toe"), "right_knee",
+            angles("rightcalf", "right_calf", "rcalf"))
+
+        return points
+    }
+
+    private fun rotatePointAround(point: Point3, pivot: Point3, rotation: FloatArray): Point3 {
+        val x = (point.x - pivot.x).toDouble()
+        val y = (point.y - pivot.y).toDouble()
+        val z = (point.z - pivot.z).toDouble()
+
+        val rx = Math.toRadians(rotation.getOrElse(0) { 0f }.toDouble())
+        val ry = Math.toRadians(rotation.getOrElse(1) { 0f }.toDouble())
+        val rz = Math.toRadians(rotation.getOrElse(2) { 0f }.toDouble())
+
+        val y1 = y * cos(rx) - z * sin(rx)
+        val z1 = y * sin(rx) + z * cos(rx)
+        val x2 = x * cos(ry) + z1 * sin(ry)
+        val z2 = -x * sin(ry) + z1 * cos(ry)
+        val x3 = x2 * cos(rz) - y1 * sin(rz)
+        val y3 = x2 * sin(rz) + y1 * cos(rz)
+
+        return Point3(
+            (pivot.x + x3).toFloat(),
+            (pivot.y + y3).toFloat(),
+            (pivot.z + z2).toFloat()
+        )
+    }
+
+    private fun normalizeBoneName(value: String): String =
+        value.lowercase().filter { it.isLetterOrDigit() }
 
     private fun project(point: Point3, centerX: Float, centerY: Float, scale: Float): Pair<Float, Float> {
         val cy = cos(yaw)
