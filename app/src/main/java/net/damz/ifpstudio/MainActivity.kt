@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -32,14 +33,18 @@ private data class DraftKeyframe(
     val frame: Int,
     val rx: Float,
     val ry: Float,
-    val rz: Float
+    val rz: Float,
+    val px: Float = 0f,
+    val py: Float = 0f,
+    val pz: Float = 0f
 )
 
 private data class AnimationDraft(
     val name: String,
     val fps: Int,
     val frameCount: Int,
-    val keyframes: MutableList<DraftKeyframe> = mutableListOf()
+    val keyframes: MutableList<DraftKeyframe> = mutableListOf(),
+    val translationBones: MutableSet<String> = mutableSetOf()
 )
 
 class MainActivity : Activity() {
@@ -368,7 +373,8 @@ class MainActivity : Activity() {
                 require(json.optString("format") == "DamzIFPStudioProject") {
                     "File bukan project Damz IFP Studio."
                 }
-                require(json.optInt("version", -1) == 1) { "Versi project tidak didukung." }
+                val projectVersion = json.optInt("version", -1)
+                require(projectVersion in 1..2) { "Versi project tidak didukung." }
 
                 val name = json.getString("name").trim()
                 val fps = json.getInt("fps")
@@ -389,16 +395,32 @@ class MainActivity : Activity() {
                     val rx = item.getDouble("rotationX").toFloat()
                     val ry = item.getDouble("rotationY").toFloat()
                     val rz = item.getDouble("rotationZ").toFloat()
+                    val px = item.optDouble("positionX", 0.0).toFloat()
+                    val py = item.optDouble("positionY", 0.0).toFloat()
+                    val pz = item.optDouble("positionZ", 0.0).toFloat()
                     require(bone.isNotEmpty() && bone.length <= 24 && bone.all { it.code in 32..126 }) {
                         "Nama bone pada keyframe $index tidak valid."
                     }
                     require(frame in 0 until frameCount) { "Frame $frame berada di luar durasi project." }
                     require(rx.isFinite() && ry.isFinite() && rz.isFinite()) { "Rotasi pada keyframe $index tidak valid." }
-                    loadedKeys += DraftKeyframe(bone, frame, rx, ry, rz)
+                    require(px.isFinite() && py.isFinite() && pz.isFinite()) { "Translasi pada keyframe $index tidak valid." }
+                    loadedKeys += DraftKeyframe(bone, frame, rx, ry, rz, px, py, pz)
+                }
+                val translationBonesArray = json.optJSONArray("translationBones") ?: JSONArray()
+                val translationBones = mutableSetOf<String>()
+                for (index in 0 until translationBonesArray.length()) {
+                    val bone = translationBonesArray.getString(index).trim()
+                    require(bone.isNotEmpty() && bone.length <= 24 && bone.all { it.code in 32..126 }) {
+                        "Nama bone translasi pada project tidak valid."
+                    }
+                    translationBones += bone
+                }
+                require(translationBones.all { name -> loadedKeys.any { it.bone == name } }) {
+                    "Project menandai translasi pada bone yang tidak memiliki keyframe."
                 }
 
                 runOnUiThread {
-                    draft = AnimationDraft(name, fps, frameCount, loadedKeys)
+                    draft = AnimationDraft(name, fps, frameCount, loadedKeys, translationBones)
                     render()
                     toast("Project berhasil dibuka: $name")
                 }
@@ -411,8 +433,10 @@ class MainActivity : Activity() {
     private fun makeDraftFromImportedAnimation(animation: IfpAnimation) {
         try {
             val imported = mutableListOf<DraftKeyframe>()
+            val translationBones = mutableSetOf<String>()
             var maximumFrame = 0
             animation.boneTracks.forEach { track ->
+                if (track.hasTranslation) translationBones += track.name
                 val keyByFrame = linkedMapOf<Int, DraftKeyframe>()
                 track.keyframes.forEach { key ->
                     val frame = (max(0f, key.cumulativeTimeSeconds) * 60f).roundToInt()
@@ -424,7 +448,10 @@ class MainActivity : Activity() {
                         frame = frame,
                         rx = angles[0],
                         ry = angles[1],
-                        rz = angles[2]
+                        rz = angles[2],
+                        px = key.positionX,
+                        py = key.positionY,
+                        pz = key.positionZ
                     )
                     maximumFrame = max(maximumFrame, frame)
                 }
@@ -433,7 +460,7 @@ class MainActivity : Activity() {
             require(imported.isNotEmpty()) { "Animasi ini tidak memiliki keyframe." }
             val safeFrameCount = (maximumFrame + 1).coerceIn(1, 3000)
             require(maximumFrame < 3000) { "Durasi animasi melebihi batas editor 3000 frame." }
-            draft = AnimationDraft(animation.name.take(24), 60, safeFrameCount, imported)
+            draft = AnimationDraft(animation.name.take(24), 60, safeFrameCount, imported, translationBones)
             editingKeyframe = null
             selectedTimelineFrame = 0
             render()
@@ -477,6 +504,8 @@ class MainActivity : Activity() {
     private fun saveDraft() {
         val current = draft ?: return
         val keyframes = JSONArray()
+        val translationBones = JSONArray()
+        current.translationBones.sorted().forEach { translationBones.put(it) }
         current.keyframes.forEach { key ->
             keyframes.put(
                 JSONObject()
@@ -485,15 +514,19 @@ class MainActivity : Activity() {
                     .put("rotationX", key.rx.toDouble())
                     .put("rotationY", key.ry.toDouble())
                     .put("rotationZ", key.rz.toDouble())
+                    .put("positionX", key.px.toDouble())
+                    .put("positionY", key.py.toDouble())
+                    .put("positionZ", key.pz.toDouble())
             )
         }
         pendingProjectJson = JSONObject()
             .put("format", "DamzIFPStudioProject")
-            .put("version", 1)
+            .put("version", 2)
             .put("name", current.name)
             .put("fps", current.fps)
             .put("frameCount", current.frameCount)
             .put("keyframes", keyframes)
+            .put("translationBones", translationBones)
             .toString(2)
 
         val safeName = current.name.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "animation" }
@@ -518,9 +551,13 @@ class MainActivity : Activity() {
                                 frame = pose.frame,
                                 rotationX = pose.rx,
                                 rotationY = pose.ry,
-                                rotationZ = pose.rz
+                                rotationZ = pose.rz,
+                                positionX = pose.px,
+                                positionY = pose.py,
+                                positionZ = pose.pz
                             )
-                        }
+                        },
+                        hasTranslation = current.translationBones.contains(boneName)
                     )
                 }
 
