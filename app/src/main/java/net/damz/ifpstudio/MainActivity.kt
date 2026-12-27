@@ -14,6 +14,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.math.asin
@@ -49,6 +50,8 @@ class MainActivity : Activity() {
     private var draft: AnimationDraft? = null
     private var pendingProjectJson: String? = null
     private var pendingIfpBytes: ByteArray? = null
+    private var editingKeyframe: DraftKeyframe? = null
+    private var selectedTimelineFrame: Int = 0
 
     companion object {
         private const val REQUEST_OPEN_IFP = 1001
@@ -200,28 +203,59 @@ class MainActivity : Activity() {
         )
         card.addView(text("Ini rig referensi untuk melihat orientasi ruang. Skeleton DFF dan deformasi pose per-bone belum terhubung pada alpha ini.", 11, MUTED), lp(bottom = 14))
 
-        card.addView(text("Tambah keyframe rotasi bone", 14, TEXT, true), lp(bottom = 4))
+        val selectedPose = editingKeyframe?.takeIf { current.keyframes.contains(it) }
+        card.addView(text(
+            if (selectedPose == null) "Tambah keyframe rotasi bone" else "Edit keyframe terpilih",
+            14, TEXT, true
+        ), lp(bottom = 4))
         card.addView(text("Gunakan nama bone/frame yang sama persis dengan skeleton DFF yang dipakai GTA SA.", 11, MUTED), lp(bottom = 8))
-        val boneNameInput = editField("Nama bone (maks. 24 karakter ASCII)", "Root", InputType.TYPE_CLASS_TEXT)
+        val boneNameInput = editField(
+            "Nama bone (maks. 24 karakter ASCII)",
+            selectedPose?.bone ?: "Root",
+            InputType.TYPE_CLASS_TEXT
+        )
         card.addView(boneNameInput, lp(bottom = 8))
 
-        val frameInput = editField("Frame (0-${current.frameCount - 1})", "0", InputType.TYPE_CLASS_NUMBER)
-        card.addView(frameInput, lp(bottom = 7))
+        val frameInput = editField(
+            "Frame (0-${current.frameCount - 1})",
+            (selectedPose?.frame ?: selectedTimelineFrame.coerceIn(0, current.frameCount - 1)).toString(),
+            InputType.TYPE_CLASS_NUMBER
+        )
+        card.addView(frameInput, lp(bottom = 5))
+        val frameReadout = text(
+            "TIMELINE  •  FRAME ${frameInput.text} / ${current.frameCount - 1}",
+            11, ACCENT, true
+        )
+        card.addView(frameReadout, lp(bottom = 3))
+        val timeline = SeekBar(this).apply {
+            max = (current.frameCount - 1).coerceAtLeast(0)
+            progress = frameInput.text.toString().toIntOrNull()?.coerceIn(0, max) ?: 0
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    selectedTimelineFrame = progress
+                    frameReadout.text = "TIMELINE  •  FRAME $progress / ${current.frameCount - 1}"
+                    if (fromUser) frameInput.setText(progress.toString())
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        card.addView(timeline, lp(bottom = 8))
 
         val rotationRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val decimalInput = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        val rx = editField("Rot X°", "0", decimalInput)
-        val ry = editField("Rot Y°", "0", decimalInput)
-        val rz = editField("Rot Z°", "0", decimalInput)
+        val rx = editField("Rot X°", selectedPose?.rx?.toString() ?: "0", decimalInput)
+        val ry = editField("Rot Y°", selectedPose?.ry?.toString() ?: "0", decimalInput)
+        val rz = editField("Rot Z°", selectedPose?.rz?.toString() ?: "0", decimalInput)
         rotationRow.addView(rx, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
         rotationRow.addView(ry, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
         rotationRow.addView(rz, LinearLayout.LayoutParams(0, dp(48), 1f))
         card.addView(rotationRow, lp(bottom = 9))
 
-        card.addView(actionButton("TAMBAH KEYFRAME", ACCENT) {
+        card.addView(actionButton(if (selectedPose == null) "TAMBAH KEYFRAME" else "UPDATE KEYFRAME", ACCENT) {
             val frame = frameInput.text.toString().toIntOrNull()
             val x = rx.text.toString().toFloatOrNull()
             val y = ry.text.toString().toFloatOrNull()
@@ -233,14 +267,25 @@ class MainActivity : Activity() {
             } else if (frame == null || frame !in 0 until current.frameCount || x == null || y == null || z == null) {
                 toast("Periksa frame dan nilai rotasi.")
             } else {
-                // One pose per bone per frame: adding again edits the existing pose.
+                // One pose per bone per frame: update the selected pose or upsert by name/frame.
+                selectedPose?.let { oldPose ->
+                    current.keyframes.removeAll { it.bone == oldPose.bone && it.frame == oldPose.frame }
+                }
                 current.keyframes.removeAll { it.bone == boneName && it.frame == frame }
                 current.keyframes += DraftKeyframe(boneName, frame, x, y, z)
                 current.keyframes.sortWith(compareBy<DraftKeyframe> { it.bone }.thenBy { it.frame })
+                editingKeyframe = null
+                selectedTimelineFrame = frame
                 render()
                 toast("Pose keyframe disimpan.")
             }
-        }, lp(bottom = 12))
+        }, lp(bottom = 7))
+        if (selectedPose != null) {
+            card.addView(actionButton("BATAL EDIT", 0xFF2A3948.toInt()) {
+                editingKeyframe = null
+                render()
+            }, lp(bottom = 12))
+        }
 
         card.addView(text("KEYFRAMES  •  ${current.keyframes.size}", 13, TEXT, true), lp(bottom = 6))
         if (current.keyframes.isEmpty()) {
@@ -256,11 +301,18 @@ class MainActivity : Activity() {
                     12, TEXT
                 )
                 row.addView(details, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                val remove = actionButton("HAPUS", 0xFF54323A.toInt()) {
-                    current.keyframes.removeAt(index)
+                val edit = actionButton("EDIT", 0xFF2A3948.toInt()) {
+                    editingKeyframe = key
+                    selectedTimelineFrame = key.frame
                     render()
                 }
-                row.addView(remove, LinearLayout.LayoutParams(dp(82), dp(42)))
+                row.addView(edit, LinearLayout.LayoutParams(dp(70), dp(42)).apply { rightMargin = dp(5) })
+                val remove = actionButton("HAPUS", 0xFF54323A.toInt()) {
+                    current.keyframes.removeAt(index)
+                    if (editingKeyframe == key) editingKeyframe = null
+                    render()
+                }
+                row.addView(remove, LinearLayout.LayoutParams(dp(75), dp(42)))
                 card.addView(row, lp(bottom = 7))
             }
         }
@@ -273,6 +325,8 @@ class MainActivity : Activity() {
         card.addView(actionButton("EXPORT ANP3 IFP (EKSPERIMENTAL)", ACCENT) { exportDraftIfp() }, lp(bottom = 7))
         card.addView(actionButton("TUTUP PROJECT", 0xFF54323A.toInt()) {
             draft = null
+            editingKeyframe = null
+            selectedTimelineFrame = 0
             render()
         })
         page.addView(card, lp(top = 14))
@@ -380,6 +434,8 @@ class MainActivity : Activity() {
             val safeFrameCount = (maximumFrame + 1).coerceIn(1, 3000)
             require(maximumFrame < 3000) { "Durasi animasi melebihi batas editor 3000 frame." }
             draft = AnimationDraft(animation.name.take(24), 60, safeFrameCount, imported)
+            editingKeyframe = null
+            selectedTimelineFrame = 0
             render()
             toast("Animasi dimuat sebagai draft. Periksa nama bone sebelum export.")
         } catch (error: Exception) {
@@ -517,6 +573,8 @@ class MainActivity : Activity() {
                     toast("Nama harus 1-24 karakter ASCII, frame 1-3000, dan FPS 1-60.")
                 } else {
                     draft = AnimationDraft(projectName, frameRate, frameCount)
+                    editingKeyframe = null
+                    selectedTimelineFrame = 0
                     render()
                 }
             }
