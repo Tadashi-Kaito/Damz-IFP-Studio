@@ -9,30 +9,33 @@ Android-first animation workspace for GTA San Andreas IFP modding.
 
 ## Current alpha features
 
-- Open local files through Android Storage Access Framework (no broad storage permission).
-- Parse ANP3 package header, animation names, bone/sequence records and keyframe payloads.
-- Read the four ANP3 frame record variants: uncompressed/compressed, with or without translation.
-- Decode quaternion, delta-time and root-translation values into inspectable keyframe data.
-- Display animation names, bone names/IDs, track type, frame counts and first-keyframe samples.
-- Export an unchanged copy of the original imported file.
-- Create animation drafts with FPS, frame count, bone labels and Euler rotation keyframes.
-- Save editable drafts as `.ifpstudio.json`.
-- Export a new **experimental, rotation-only ANP3 IFP** from a draft.
-- Run parser and writer round-trip unit tests in GitHub Actions.
+- Open IFP and project files through Android Storage Access Framework.
+- Parse GTA SA ANP3 package headers, animation names, bone/sequence records and keyframe payloads.
+- Read all four ANP3 frame record variants: uncompressed/compressed, with/without translation.
+- Decode compressed quaternion, delta-time and translation values.
+- Inspect animation, bone name/ID, track type, frame count and keyframe samples.
+- Convert an imported ANP3 animation into an editable draft.
+- Create, edit and delete Euler rotation keyframes with a touch timeline.
+- Set optional per-track translation values and retain them in project JSON.
+- Save and reopen `.ifpstudio.json` projects (version 1 and 2).
+- Export a new experimental ANP3 IFP containing compressed rotation-only (type 3) and optional rotation+translation (type 4) tracks.
+- Preview recognized bone rotations on a rotatable reference humanoid rig.
+- Copy an imported IFP unchanged.
+- Run parser and writer round-trip tests in GitHub Actions.
 
 ## Format coverage and safety
 
-The current reader targets **GTA SA ANP3**. It is bounds-checked. The experimental writer outputs a single ANP3 animation using compressed rotation-only tracks (frame type 3). It does not yet write root translation, preserve/modify an imported animation, or guarantee correct gameplay on every Android game build. Every exported IFP must be tested in GTA SA before being used as a released mod.
+The reader targets **GTA SA ANP3** and validates record bounds before reading. The experimental writer produces one animation block per exported file. It supports compressed rotation and optional translation tracks, with 1/60-second time quantization and an export limit of 60 FPS.
 
-The app does not yet support the legacy tagged ANPK reader, DFF skeleton/model loading, a 3D character preview, or editing imported tracks. Draft JSON is a project format, not an IFP file.
+This is still an alpha modding tool. ANPK parsing, DFF mesh/skeleton loading, exact model-specific bone hierarchy mapping, full 3D skin deformation, editing/importing multiple animations into a preserved source pack, and game-tested compatibility across GTA SA Android builds are not complete. The included 3D preview is a reference humanoid rig, not a loaded GTA SA character. An exported IFP must be tested in-game before being used in a released mod.
 
-ANP3 track record types:
+ANP3 frame types:
 - `1`: uncompressed rotation
 - `2`: uncompressed rotation + translation
 - `3`: compressed rotation
 - `4`: compressed rotation + translation
 
-Compressed rotation uses signed 16-bit components scaled by 4096; delta time uses 60; translation uses 1024. The ANP3 frame record layout is quaternion, delta time, then optional translation. The writer currently uses frame type 3 and 1/60-second time quantization, so export is limited to 60 FPS.
+Compressed quaternion components use signed 16-bit values scaled by 4096; delta time uses 60; translation uses 1024. Compressed frame records store quaternion, delta time, then optional translation.
 
 The format reader/writer is based on the documented GTA SA layout and reverse-engineered animation loader structures:
 - https://github.com/gta-reversed/gta-reversed/blob/master/source/game_sa/Animation/AnimManager.cpp
@@ -41,15 +44,15 @@ The format reader/writer is based on the documented GTA SA layout and reverse-en
 
 ## Next milestones
 
-1. Test exported rotation-only IFPs in GTA SA Android and compare more real Android ANP3 samples.
-2. Add root translation editing/export.
-3. Add ANPK legacy parsing.
-4. Add editing of imported animations and quaternion controls.
-5. Add a DFF/skin skeleton loader, 3D preview and timeline playback.
+1. Validate newly exported rotation/translation IFPs against real Android game sessions and more sample files.
+2. Add DFF frame hierarchy and model skeleton import.
+3. Replace the reference rig with a DFF-driven 3D character preview and pose mapping.
+4. Add ANPK parsing and multi-animation/source-pack editing.
+5. Expand animation controls and interpolation, then stabilize IFP export.
 
 ## Build locally
 
-Open this repository in Android Studio with JDK 17 and allow Gradle to sync. To run parser/writer tests and build APKs:
+Open this repository in Android Studio with JDK 17 and allow Gradle to sync.
 
 ```bash
 gradle --no-daemon clean testDebugUnitTest assembleDebug assembleRelease
@@ -59,7 +62,7 @@ The debug APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## GitHub Actions
 
-Every push or pull request to `main` runs unit tests and builds debug/release APKs. The workflow uploads APKs as the artifact `Damz-IFP-Studio-v0.2.0-alpha01`.
+Every push or pull request to `main` runs unit tests and builds debug/release APKs. APK artifacts are available from the Actions run.
 
 ## License
 
