@@ -1,146 +1,337 @@
 package net.damz.ifpstudio
 
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.charset.Charset
 
-data class IfpChunk(
-    val tag: String,
-    val offset: Int,
-    val payloadSize: Int,
-    val depth: Int
+data class IfpKeyframe(
+    val timeSeconds: Float,
+    val cumulativeTimeSeconds: Float,
+    val rotationX: Float,
+    val rotationY: Float,
+    val rotationZ: Float,
+    val rotationW: Float,
+    val positionX: Float,
+    val positionY: Float,
+    val positionZ: Float
+)
+
+data class IfpBoneTrack(
+    val name: String,
+    val frameType: Int,
+    val frameTypeName: String,
+    val frameCount: Int,
+    val boneId: Int,
+    val isCompressed: Boolean,
+    val hasTranslation: Boolean,
+    val keyframes: List<IfpKeyframe>
+)
+
+data class IfpAnimation(
+    val name: String,
+    val boneTracks: List<IfpBoneTrack>,
+    val declaredFrameDataSize: Int,
+    val actualFrameDataSize: Int,
+    val flags: Int
 )
 
 data class IfpReport(
-    val isAnp3: Boolean,
+    val format: String,
     val fileSize: Int,
-    val declaredRootSize: Long?,
-    val chunks: List<IfpChunk>,
-    val nameEntries: List<String>,
+    val declaredFileSize: Long?,
+    val internalName: String,
+    val animations: List<IfpAnimation>,
     val warning: String?
-)
+) {
+    val totalBoneTracks: Int get() = animations.sumOf { it.boneTracks.size }
+    val totalKeyframes: Int get() = animations.sumOf { a -> a.boneTracks.sumOf { it.frameCount } }
+}
 
 /**
- * Defensive, read-only inspector for ANP3 chunk containers.
- * It does not rewrite binary chunks; a safe writer requires validated
- * layouts for animation headers, bone tracks and compressed keyframes.
+ * Bounds-checked reader for GTA San Andreas ANP3 animation packages.
+ *
+ * Frame type layouts follow the GTA SA animation loader:
+ * 1 = uncompressed rotation, 2 = uncompressed rotation + translation,
+ * 3 = compressed rotation, 4 = compressed rotation + translation.
+ *
+ * The parser is read-only. It never mutates or re-serializes source bytes.
  */
 object IfpParser {
-    private val ascii = Charset.forName("US-ASCII")
-    private val containers = setOf("ANP3", "DGAN", "CPAN", "SEQU", "ANIM", "ANPK")
+    private val ascii: Charset = Charset.forName("US-ASCII")
+    private const val MAX_ANIMATIONS = 10000
+    private const val MAX_BONE_TRACKS = 4096
+    private const val MAX_FRAMES_PER_TRACK = 100000
 
     fun inspect(bytes: ByteArray): IfpReport {
-        val magic = if (bytes.size >= 4) text(bytes, 0, 4) else ""
-        val anp3 = magic == "ANP3"
-        val chunks = mutableListOf<IfpChunk>()
-        val names = linkedSetOf<String>()
-        val rootSize = if (bytes.size >= 8) u32le(bytes, 4) else null
-
-        if (anp3 && bytes.size >= 8) {
-            chunks += IfpChunk("ANP3", 0, bytes.size - 8, 0)
-            scan(bytes, 8, bytes.size, 1, chunks, names)
+        if (bytes.size < 4) {
+            return unsupported(bytes.size, "File terlalu kecil untuk memiliki signature IFP.")
         }
 
-        val warning = when {
-            bytes.size < 8 -> "File terlalu kecil untuk header IFP."
-            !anp3 -> "Header bukan ANP3. File dimuat sebagai data mentah, tetapi belum dapat dianalisis sebagai IFP GTA SA."
-            chunks.size <= 1 -> "Header ANP3 ditemukan, tetapi chunk anak belum dapat dikenali dengan aman."
-            else -> "Mode inspeksi baca-saja. Struktur track/keyframe belum diubah."
+        val signature = String(bytes, 0, 4, ascii)
+        if (signature != "ANP3") {
+            val message = when (signature) {
+                "ANPK" -> "Format ANPK terdeteksi. Reader ANPK legacy belum diaktifkan; belum ada data animasi yang ditafsirkan."
+                else -> "Signature '$signature' tidak dikenal. File tidak ditafsirkan sebagai ANP3."
+            }
+            return IfpReport(signature, bytes.size, null, "", emptyList(), message)
         }
 
-        return IfpReport(anp3, bytes.size, rootSize, chunks, names.toList(), warning)
+        return try {
+            parseAnp3(bytes)
+        } catch (error: ParseFailure) {
+            IfpReport(
+                format = "ANP3",
+                fileSize = bytes.size,
+                declaredFileSize = null,
+                internalName = "",
+                animations = emptyList(),
+                warning = "ANP3 tidak lengkap atau rusak: ${error.message}"
+            )
+        } catch (error: Exception) {
+            IfpReport(
+                format = "ANP3",
+                fileSize = bytes.size,
+                declaredFileSize = null,
+                internalName = "",
+                animations = emptyList(),
+                warning = "Gagal membaca ANP3: ${error.message ?: error.javaClass.simpleName}"
+            )
+        }
     }
 
-    private fun scan(
-        bytes: ByteArray,
-        start: Int,
-        end: Int,
-        depth: Int,
-        chunks: MutableList<IfpChunk>,
-        names: MutableSet<String>
-    ) {
-        if (depth > 8 || chunks.size >= 3000) return
-        var offset = start
+    private fun parseAnp3(bytes: ByteArray): IfpReport {
+        val reader = LittleEndianReader(bytes)
+        val signature = reader.readFourCc()
+        if (signature != "ANP3") throw ParseFailure("Signature berubah saat membaca header.")
 
-        while (offset + 8 <= end && chunks.size < 3000) {
-            val tag = text(bytes, offset, 4)
-            if (!isTag(tag)) {
-                offset++
-                continue
+        val declaredFileSize = reader.readU32()
+        val internalName = reader.readFixedString(24)
+        val animationCount = reader.readCount("jumlah animasi", MAX_ANIMATIONS)
+
+        val animations = ArrayList<IfpAnimation>(animationCount)
+        var totalTracks = 0
+        val warnings = mutableListOf<String>()
+
+        repeat(animationCount) { animationIndex ->
+            reader.requireBytes(36, "header animasi ${animationIndex + 1}")
+            val animationName = reader.readFixedString(24).ifBlank { "animation_${animationIndex}" }
+            val boneCount = reader.readCount("jumlah bone pada '$animationName'", MAX_BONE_TRACKS)
+            val frameDataSize = reader.readU32Int("ukuran frame data")
+            val flags = reader.readI32()
+
+            totalTracks += boneCount
+            if (totalTracks > MAX_BONE_TRACKS * 4) {
+                throw ParseFailure("Jumlah total track bone melewati batas aman.")
             }
 
-            val rawLe = u32le(bytes, offset + 4)
-            if (rawLe == null) {
-                offset++
-                continue
-            }
+            val bones = ArrayList<IfpBoneTrack>(boneCount)
+            var actualFrameDataSize = 0L
 
-            val remaining = end - offset
-            var payloadLength = -1
-            if (rawLe <= (remaining - 8).toLong()) {
-                payloadLength = rawLe.toInt()
-            } else if (rawLe in 8L..remaining.toLong()) {
-                payloadLength = (rawLe - 8L).toInt()
-            } else {
-                val rawBe = u32be(bytes, offset + 4)
-                if (rawBe != null && rawBe <= (remaining - 8).toLong()) {
-                    payloadLength = rawBe.toInt()
-                } else if (rawBe != null && rawBe in 8L..remaining.toLong()) {
-                    payloadLength = (rawBe - 8L).toInt()
+            repeat(boneCount) { boneIndex ->
+                reader.requireBytes(36, "header bone ${boneIndex + 1} pada '$animationName'")
+                val boneName = reader.readFixedString(24).ifBlank { "bone_${boneIndex}" }
+                val frameType = reader.readI32()
+                val frameCount = reader.readCount("jumlah keyframe pada '$boneName'", MAX_FRAMES_PER_TRACK)
+                val boneId = reader.readI32()
+
+                val compressed = frameType == 3 || frameType == 4
+                val hasTranslation = frameType == 2 || frameType == 4
+                val frameStride = when (frameType) {
+                    1 -> 20
+                    2 -> 32
+                    3 -> 10
+                    4 -> 16
+                    else -> throw ParseFailure("Jenis frame $frameType tidak dikenal pada '$animationName/$boneName'.")
                 }
+
+                val required = frameCount.toLong() * frameStride.toLong()
+                if (required > Int.MAX_VALUE || required > reader.remaining().toLong()) {
+                    throw ParseFailure("Data keyframe '$animationName/$boneName' terpotong.")
+                }
+
+                val keyframes = ArrayList<IfpKeyframe>(frameCount)
+                var cumulativeTime = 0f
+
+                repeat(frameCount) {
+                    val qx: Float
+                    val qy: Float
+                    val qz: Float
+                    val qw: Float
+                    val px: Float
+                    val py: Float
+                    val pz: Float
+                    val deltaTime: Float
+
+                    if (compressed) {
+                        qx = reader.readI16().toFloat() / 4096f
+                        qy = reader.readI16().toFloat() / 4096f
+                        qz = reader.readI16().toFloat() / 4096f
+                        qw = reader.readI16().toFloat() / 4096f
+
+                        if (hasTranslation) {
+                            px = reader.readI16().toFloat() / 1024f
+                            py = reader.readI16().toFloat() / 1024f
+                            pz = reader.readI16().toFloat() / 1024f
+                        } else {
+                            px = 0f
+                            py = 0f
+                            pz = 0f
+                        }
+                        deltaTime = reader.readI16().toFloat() / 60f
+                    } else {
+                        qx = reader.readF32()
+                        qy = reader.readF32()
+                        qz = reader.readF32()
+                        qw = reader.readF32()
+
+                        if (hasTranslation) {
+                            px = reader.readF32()
+                            py = reader.readF32()
+                            pz = reader.readF32()
+                        } else {
+                            px = 0f
+                            py = 0f
+                            pz = 0f
+                        }
+                        deltaTime = reader.readF32()
+                    }
+
+                    if (!qx.isFinite() || !qy.isFinite() || !qz.isFinite() ||
+                        !qw.isFinite() || !px.isFinite() || !py.isFinite() ||
+                        !pz.isFinite() || !deltaTime.isFinite()
+                    ) {
+                        throw ParseFailure("Nilai non-finite ditemukan pada keyframe '$boneName'.")
+                    }
+
+                    cumulativeTime += deltaTime
+                    keyframes += IfpKeyframe(
+                        timeSeconds = deltaTime,
+                        cumulativeTimeSeconds = cumulativeTime,
+                        rotationX = qx,
+                        rotationY = qy,
+                        rotationZ = qz,
+                        rotationW = qw,
+                        positionX = px,
+                        positionY = py,
+                        positionZ = pz
+                    )
+                }
+
+                actualFrameDataSize += required
+                bones += IfpBoneTrack(
+                    name = boneName,
+                    frameType = frameType,
+                    frameTypeName = if (hasTranslation) "KRT0" else "KR00",
+                    frameCount = frameCount,
+                    boneId = boneId,
+                    isCompressed = compressed,
+                    hasTranslation = hasTranslation,
+                    keyframes = keyframes
+                )
             }
 
-            if (payloadLength < 0) {
-                offset++
-                continue
+            if (actualFrameDataSize > Int.MAX_VALUE) {
+                throw ParseFailure("Ukuran frame data animasi terlalu besar.")
+            }
+            if (frameDataSize != actualFrameDataSize.toInt()) {
+                warnings += "'$animationName': ukuran frame data tertulis $frameDataSize byte, terbaca ${actualFrameDataSize} byte."
             }
 
-            val payloadStart = offset + 8
-            val payloadEnd = payloadStart + payloadLength
-            if (payloadEnd > end || payloadEnd <= offset) {
-                offset++
-                continue
-            }
-
-            chunks += IfpChunk(tag, offset, payloadLength, depth)
-            if (tag == "NAME" && payloadLength > 0) {
-                readName(bytes, payloadStart, payloadEnd)?.let { names += it }
-            }
-
-            if (tag in containers && payloadLength >= 8 && depth < 8) {
-                scan(bytes, payloadStart, payloadEnd, depth + 1, chunks, names)
-            }
-
-            offset = if (payloadLength == 0) offset + 8 else payloadEnd
+            animations += IfpAnimation(
+                name = animationName,
+                boneTracks = bones,
+                declaredFrameDataSize = frameDataSize,
+                actualFrameDataSize = actualFrameDataSize.toInt(),
+                flags = flags
+            )
         }
+
+        if (declaredFileSize != bytes.size.toLong() && declaredFileSize != (bytes.size - 8).toLong()) {
+            warnings += "Ukuran file pada header ($declaredFileSize) berbeda dari ukuran aktual (${bytes.size})."
+        }
+        if (reader.remaining() > 0) {
+            warnings += "Ada ${reader.remaining()} byte tambahan setelah animasi terakhir."
+        }
+
+        return IfpReport(
+            format = "ANP3",
+            fileSize = bytes.size,
+            declaredFileSize = declaredFileSize,
+            internalName = internalName,
+            animations = animations,
+            warning = warnings.takeIf { it.isNotEmpty() }?.joinToString("\n")
+                ?: "ANP3 berhasil dibaca. Data dibuka dalam mode inspeksi; file sumber tidak diubah."
+        )
     }
 
-    private fun readName(bytes: ByteArray, start: Int, end: Int): String? {
-        var finish = start
-        while (finish < end && bytes[finish].toInt() != 0) finish++
-        val value = String(bytes, start, finish - start, ascii).trim()
-        if (value.isEmpty() || value.length > 64) return null
-        if (value.any { it.code < 32 || it.code > 126 }) return null
-        return value
-    }
+    private fun unsupported(fileSize: Int, message: String) = IfpReport(
+        format = "unknown",
+        fileSize = fileSize,
+        declaredFileSize = null,
+        internalName = "",
+        animations = emptyList(),
+        warning = message
+    )
 
-    private fun isTag(value: String): Boolean =
-        value.length == 4 && value.all { it in 'A'..'Z' || it in '0'..'9' || it == ' ' }
+    private class ParseFailure(message: String) : Exception(message)
 
-    private fun text(bytes: ByteArray, offset: Int, length: Int): String =
-        String(bytes, offset, length, ascii)
+    private class LittleEndianReader(private val bytes: ByteArray) {
+        private val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
 
-    private fun u32le(bytes: ByteArray, offset: Int): Long? {
-        if (offset < 0 || offset + 4 > bytes.size) return null
-        return (bytes[offset].toLong() and 0xFF) or
-            ((bytes[offset + 1].toLong() and 0xFF) shl 8) or
-            ((bytes[offset + 2].toLong() and 0xFF) shl 16) or
-            ((bytes[offset + 3].toLong() and 0xFF) shl 24)
-    }
+        fun remaining(): Int = buffer.remaining()
 
-    private fun u32be(bytes: ByteArray, offset: Int): Long? {
-        if (offset < 0 || offset + 4 > bytes.size) return null
-        return ((bytes[offset].toLong() and 0xFF) shl 24) or
-            ((bytes[offset + 1].toLong() and 0xFF) shl 16) or
-            ((bytes[offset + 2].toLong() and 0xFF) shl 8) or
-            (bytes[offset + 3].toLong() and 0xFF)
+        fun requireBytes(count: Int, label: String) {
+            if (count < 0 || buffer.remaining() < count) {
+                throw ParseFailure("Tidak cukup byte untuk $label.")
+            }
+        }
+
+        fun readFourCc(): String {
+            requireBytes(4, "signature")
+            val data = ByteArray(4)
+            buffer.get(data)
+            return String(data, ascii)
+        }
+
+        fun readU32(): Long {
+            requireBytes(4, "UInt32")
+            return buffer.int.toLong() and 0xFFFFFFFFL
+        }
+
+        fun readU32Int(label: String): Int {
+            val value = readU32()
+            if (value > Int.MAX_VALUE.toLong()) throw ParseFailure("$label melebihi batas.")
+            return value.toInt()
+        }
+
+        fun readI32(): Int {
+            requireBytes(4, "Int32")
+            return buffer.int
+        }
+
+        fun readI16(): Short {
+            requireBytes(2, "Int16")
+            return buffer.short
+        }
+
+        fun readF32(): Float {
+            requireBytes(4, "Float32")
+            return buffer.float
+        }
+
+        fun readCount(label: String, maximum: Int): Int {
+            val value = readU32()
+            if (value > maximum.toLong()) throw ParseFailure("$label terlalu besar ($value).")
+            return value.toInt()
+        }
+
+        fun readFixedString(length: Int): String {
+            requireBytes(length, "string")
+            val data = ByteArray(length)
+            buffer.get(data)
+            val terminator = data.indexOf(0)
+            val used = if (terminator >= 0) terminator else data.size
+            return String(data, 0, used, ascii).trim()
+        }
     }
 }
