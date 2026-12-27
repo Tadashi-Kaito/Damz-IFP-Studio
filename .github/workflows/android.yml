@@ -35,7 +35,7 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Damz-IFP-Studio-v0.1.0-alpha01
+          name: Damz-IFP-Studio-v0.2.0-alpha01
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release-unsigned.apk
