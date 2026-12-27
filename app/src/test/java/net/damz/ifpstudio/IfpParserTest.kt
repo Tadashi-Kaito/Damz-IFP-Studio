@@ -111,6 +111,60 @@ class IfpParserTest {
         assertNotNull(report.warning)
     }
 
+    @Test
+    fun writerCreatesAnp3ThatRoundTripsThroughParser() {
+        val bytes = Anp3Writer.encode(
+            blockName = "damz",
+            animationName = "wave",
+            fps = 30,
+            frameCount = 30,
+            tracks = listOf(
+                DraftBoneTrack(
+                    "Root",
+                    listOf(
+                        DraftPose(frame = 0, rotationX = 0f, rotationY = 0f, rotationZ = 0f),
+                        DraftPose(frame = 15, rotationX = 0f, rotationY = 0f, rotationZ = 90f)
+                    )
+                )
+            )
+        )
+
+        val report = IfpParser.inspect(bytes)
+        val track = report.animations.single().boneTracks.single()
+
+        assertEquals("ANP3", report.format)
+        assertEquals("damz", report.internalName)
+        assertEquals("wave", report.animations.single().name)
+        assertEquals("Root", track.name)
+        assertEquals(3, track.frameType)
+        assertTrue(track.isCompressed)
+        assertFalse(track.hasTranslation)
+        assertEquals(2, track.keyframes.size)
+        assertEquals(0.5f, track.keyframes[1].timeSeconds, 0.0001f)
+        assertEquals(0.5f, track.keyframes[1].cumulativeTimeSeconds, 0.0001f)
+        assertEquals(0.707f, track.keyframes[1].rotationZ, 0.002f)
+        assertEquals(0.707f, track.keyframes[1].rotationW, 0.002f)
+    }
+
+    @Test
+    fun writerRejectsFpsAboveCompressedTimeResolution() {
+        var failed = false
+        try {
+            Anp3Writer.encode(
+                blockName = "damz",
+                animationName = "too_fast",
+                fps = 120,
+                frameCount = 10,
+                tracks = listOf(
+                    DraftBoneTrack("Root", listOf(DraftPose(0, 0f, 0f, 0f)))
+                )
+            )
+        } catch (_: IllegalArgumentException) {
+            failed = true
+        }
+        assertTrue(failed)
+    }
+
     private data class CompressedFrame(
         val qx: Int = 0,
         val qy: Int = 0,
