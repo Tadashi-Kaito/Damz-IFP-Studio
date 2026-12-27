@@ -163,10 +163,13 @@ object IfpParser {
                     val deltaTime: Float
 
                     if (compressed) {
+                        // ANP3 frame structs are laid out as quaternion, delta time,
+                        // then the optional root translation vector.
                         qx = reader.readI16().toFloat() / 4096f
                         qy = reader.readI16().toFloat() / 4096f
                         qz = reader.readI16().toFloat() / 4096f
                         qw = reader.readI16().toFloat() / 4096f
+                        deltaTime = reader.readI16().toFloat() / 60f
 
                         if (hasTranslation) {
                             px = reader.readI16().toFloat() / 1024f
@@ -177,12 +180,12 @@ object IfpParser {
                             py = 0f
                             pz = 0f
                         }
-                        deltaTime = reader.readI16().toFloat() / 60f
                     } else {
                         qx = reader.readF32()
                         qy = reader.readF32()
                         qz = reader.readF32()
                         qw = reader.readF32()
+                        deltaTime = reader.readF32()
 
                         if (hasTranslation) {
                             px = reader.readF32()
@@ -193,7 +196,6 @@ object IfpParser {
                             py = 0f
                             pz = 0f
                         }
-                        deltaTime = reader.readF32()
                     }
 
                     if (!qx.isFinite() || !qy.isFinite() || !qz.isFinite() ||
