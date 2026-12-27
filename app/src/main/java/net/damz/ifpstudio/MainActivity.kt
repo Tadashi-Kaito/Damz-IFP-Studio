@@ -114,7 +114,7 @@ class MainActivity : Activity() {
         if (draft != null) renderDraft(draft!!)
 
         page.addView(text(
-            "Catatan alpha: ekspor ulang file yang diimpor mempertahankan byte aslinya. Exporter ANP3 alpha menghasilkan track rotasi terkompresi; validasi langsung di GTA SA Android tetap diperlukan.",
+            "Catatan alpha: file IFP sumber dapat disalin tanpa perubahan. Draft dapat diekspor sebagai ANP3 terkompresi dengan rotasi dan translasi per-track; uji di GTA SA Android tetap wajib.",
             11, MUTED
         ), lp(top = 18))
     }
@@ -210,7 +210,7 @@ class MainActivity : Activity() {
                 bottomMargin = dp(14)
             }
         )
-        card.addView(text("Ini rig referensi untuk melihat orientasi ruang. Skeleton DFF dan deformasi pose per-bone belum terhubung pada alpha ini.", 11, MUTED), lp(bottom = 14))
+        card.addView(text("Rig humanoid referensi merespons track bone yang dikenali. Model dan hierarki DFF asli belum dimuat, jadi hasil visual bukan preview persis skin GTA SA.", 11, MUTED), lp(bottom = 14))
 
         val selectedPose = editingKeyframe?.takeIf { current.keyframes.contains(it) }
         card.addView(text(
