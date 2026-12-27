@@ -44,11 +44,13 @@ class MainActivity : Activity() {
     private var loadedReport: IfpReport? = null
     private var draft: AnimationDraft? = null
     private var pendingProjectJson: String? = null
+    private var pendingIfpBytes: ByteArray? = null
 
     companion object {
         private const val REQUEST_OPEN_IFP = 1001
         private const val REQUEST_EXPORT_IFP = 1002
         private const val REQUEST_SAVE_PROJECT = 1003
+        private const val REQUEST_EXPORT_DRAFT = 1004
         private const val MAX_FILE_BYTES = 128 * 1024 * 1024
         private const val BG = 0xFF10151D.toInt()
         private const val PANEL = 0xFF1A222D.toInt()
@@ -96,7 +98,7 @@ class MainActivity : Activity() {
         if (draft != null) renderDraft(draft!!)
 
         page.addView(text(
-            "Catatan alpha: ekspor ulang file yang diimpor mempertahankan byte aslinya. Penulisan file IFP baru yang kompatibel dengan game belum diaktifkan sebelum layout track ANP3 tervalidasi.",
+            "Catatan alpha: ekspor ulang file yang diimpor mempertahankan byte aslinya. Exporter ANP3 alpha menghasilkan track rotasi terkompresi; validasi langsung di GTA SA Android tetap diperlukan.",
             11, MUTED
         ), lp(top = 18))
     }
@@ -198,9 +200,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val decimalInput = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        val rx = editField("Rot X", "0", decimalInput)
-        val ry = editField("Rot Y", "0", decimalInput)
-        val rz = editField("Rot Z", "0", decimalInput)
+        val rx = editField("Rot X°", "0", decimalInput)
+        val ry = editField("Rot Y°", "0", decimalInput)
+        val rz = editField("Rot Z°", "0", decimalInput)
         rotationRow.addView(rx, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
         rotationRow.addView(ry, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
         rotationRow.addView(rz, LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -248,6 +250,7 @@ class MainActivity : Activity() {
             11, MUTED
         ), lp(top = 10, bottom = 10))
         card.addView(actionButton("SIMPAN PROJECT (.JSON)", 0xFF2A3948.toInt()) { saveDraft() }, lp(bottom = 7))
+        card.addView(actionButton("EXPORT ANP3 IFP (EKSPERIMENTAL)", ACCENT) { exportDraftIfp() }, lp(bottom = 7))
         card.addView(actionButton("TUTUP PROJECT", 0xFF54323A.toInt()) {
             draft = null
             render()
@@ -305,6 +308,46 @@ class MainActivity : Activity() {
         startActivityForResult(intent, REQUEST_SAVE_PROJECT)
     }
 
+    private fun exportDraftIfp() {
+        val current = draft ?: return toast("Belum ada project animasi.")
+        try {
+            val tracks = current.keyframes
+                .groupBy { it.bone }
+                .map { (boneName, poses) ->
+                    DraftBoneTrack(
+                        name = boneName,
+                        keyframes = poses.map { pose ->
+                            DraftPose(
+                                frame = pose.frame,
+                                rotationX = pose.rx,
+                                rotationY = pose.ry,
+                                rotationZ = pose.rz
+                            )
+                        }
+                    )
+                }
+
+            pendingIfpBytes = Anp3Writer.encode(
+                blockName = "damz",
+                animationName = current.name,
+                fps = current.fps,
+                frameCount = current.frameCount,
+                tracks = tracks
+            )
+
+            val safeName = current.name.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "animation" }
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_TITLE, "$safeName.ifp")
+            }
+            startActivityForResult(intent, REQUEST_EXPORT_DRAFT)
+        } catch (error: Exception) {
+            pendingIfpBytes = null
+            toast("Gagal membuat ANP3: ${error.message ?: "format tidak valid"}")
+        }
+    }
+
     private fun showNewProjectDialog() {
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -351,6 +394,10 @@ class MainActivity : Activity() {
                 pendingProjectJson?.toByteArray(Charsets.UTF_8),
                 "Project berhasil disimpan."
             )
+            REQUEST_EXPORT_DRAFT -> {
+                writeBytes(uri, pendingIfpBytes, "File ANP3 berhasil diekspor. Uji di GTA SA Android sebelum digunakan.")
+                pendingIfpBytes = null
+            }
         }
     }
 
