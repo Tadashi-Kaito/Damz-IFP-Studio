@@ -246,7 +246,7 @@ class MainActivity : Activity() {
         }
 
         card.addView(text(
-            "Draft ini menyimpan data pose rotasi dalam format project Damz. Preview skeleton 3D, interpolasi, dan konversi track ke IFP akan ditambahkan setelah pemetaan hierarki bone GTA SA.",
+            "Draft menyimpan pose rotasi Euler. Export ANP3 alpha mengubahnya menjadi quaternion terkompresi (rotation-only); translasi root, preview skeleton 3D, interpolasi visual, dan edit track hasil import belum tersedia.",
             11, MUTED
         ), lp(top = 10, bottom = 10))
         card.addView(actionButton("SIMPAN PROJECT (.JSON)", 0xFF2A3948.toInt()) { saveDraft() }, lp(bottom = 7))
