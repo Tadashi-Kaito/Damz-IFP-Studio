@@ -213,6 +213,112 @@ class IfpParserTest {
         assertTrue(failed)
     }
 
+    @Test
+    fun writerRejectsDuplicateKeyframeFrames() {
+        var failed = false
+        try {
+            Anp3Writer.encode(
+                blockName = "damz",
+                animationName = "duplicate",
+                fps = 30,
+                frameCount = 10,
+                tracks = listOf(
+                    DraftBoneTrack(
+                        "Root",
+                        listOf(
+                            DraftPose(2, 0f, 0f, 0f),
+                            DraftPose(2, 0f, 0f, 90f)
+                        )
+                    )
+                )
+            )
+        } catch (_: IllegalArgumentException) {
+            failed = true
+        }
+        assertTrue(failed)
+    }
+
+    @Test
+    fun writerRejectsKeyframesOutsideProjectDuration() {
+        var failed = false
+        try {
+            Anp3Writer.encode(
+                blockName = "damz",
+                animationName = "out_of_range",
+                fps = 30,
+                frameCount = 10,
+                tracks = listOf(
+                    DraftBoneTrack("Root", listOf(DraftPose(10, 0f, 0f, 0f)))
+                )
+            )
+        } catch (_: IllegalArgumentException) {
+            failed = true
+        }
+        assertTrue(failed)
+    }
+
+    @Test
+    fun writerRejectsNonFiniteRotationAndTranslation() {
+        val invalidPoses = listOf(
+            DraftPose(0, Float.NaN, 0f, 0f),
+            DraftPose(0, 0f, Float.POSITIVE_INFINITY, 0f),
+            DraftPose(0, 0f, 0f, 0f, positionX = Float.NaN)
+        )
+        invalidPoses.forEachIndexed { index, pose ->
+            var failed = false
+            try {
+                Anp3Writer.encode(
+                    blockName = "damz",
+                    animationName = "invalid_$index",
+                    fps = 30,
+                    frameCount = 10,
+                    tracks = listOf(
+                        DraftBoneTrack(
+                            "Root",
+                            listOf(pose),
+                            hasTranslation = index == 2
+                        )
+                    )
+                )
+            } catch (_: IllegalArgumentException) {
+                failed = true
+            }
+            assertTrue("Invalid pose $index must be rejected", failed)
+        }
+    }
+
+    @Test
+    fun writerRejectsTranslationOutsideCompressedRange() {
+        var failed = false
+        try {
+            Anp3Writer.encode(
+                blockName = "damz",
+                animationName = "large_translation",
+                fps = 30,
+                frameCount = 10,
+                tracks = listOf(
+                    DraftBoneTrack(
+                        "Root",
+                        listOf(DraftPose(0, 0f, 0f, 0f, positionX = 40f)),
+                        hasTranslation = true
+                    )
+                )
+            )
+        } catch (_: IllegalArgumentException) {
+            failed = true
+        }
+        assertTrue(failed)
+    }
+
+    @Test
+    fun parserHandlesEveryShortHeaderWithoutThrowing() {
+        for (size in 0..39) {
+            val report = IfpParser.inspect(ByteArray(size))
+            assertNotNull("Report missing for input size $size", report)
+            assertNotNull("Warning missing for input size $size", report.warning)
+        }
+    }
+
     private data class CompressedFrame(
         val qx: Int = 0,
         val qy: Int = 0,
