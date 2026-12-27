@@ -258,26 +258,56 @@ class MainActivity : Activity() {
         rotationRow.addView(rx, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
         rotationRow.addView(ry, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
         rotationRow.addView(rz, LinearLayout.LayoutParams(0, dp(48), 1f))
-        card.addView(rotationRow, lp(bottom = 9))
+        card.addView(rotationRow, lp(bottom = 10))
+
+        val translationCheck = CheckBox(this).apply {
+            text = "Simpan translasi untuk track ini (ANP3 frame type 4)"
+            textSize = 12f
+            setTextColor(MUTED)
+            isChecked = current.translationBones.contains(selectedPose?.bone ?: boneNameInput.text.toString())
+        }
+        card.addView(translationCheck, lp(bottom = 4))
+        val positionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val px = editField("Pos X", selectedPose?.px?.toString() ?: "0", decimalInput)
+        val py = editField("Pos Y", selectedPose?.py?.toString() ?: "0", decimalInput)
+        val pz = editField("Pos Z", selectedPose?.pz?.toString() ?: "0", decimalInput)
+        positionRow.addView(px, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
+        positionRow.addView(py, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
+        positionRow.addView(pz, LinearLayout.LayoutParams(0, dp(48), 1f))
+        card.addView(positionRow, lp(bottom = 10))
 
         card.addView(actionButton(if (selectedPose == null) "TAMBAH KEYFRAME" else "UPDATE KEYFRAME", ACCENT) {
             val frame = frameInput.text.toString().toIntOrNull()
             val x = rx.text.toString().toFloatOrNull()
             val y = ry.text.toString().toFloatOrNull()
             val z = rz.text.toString().toFloatOrNull()
+            val posX = px.text.toString().toFloatOrNull()
+            val posY = py.text.toString().toFloatOrNull()
+            val posZ = pz.text.toString().toFloatOrNull()
             val boneName = boneNameInput.text.toString().trim()
             val validBoneName = boneName.isNotEmpty() && boneName.length <= 24 && boneName.all { it.code in 32..126 }
             if (!validBoneName) {
                 toast("Nama bone harus 1-24 karakter ASCII.")
-            } else if (frame == null || frame !in 0 until current.frameCount || x == null || y == null || z == null) {
-                toast("Periksa frame dan nilai rotasi.")
+            } else if (frame == null || frame !in 0 until current.frameCount ||
+                x == null || y == null || z == null || posX == null || posY == null || posZ == null ||
+                !posX.isFinite() || !posY.isFinite() || !posZ.isFinite()
+            ) {
+                toast("Periksa frame, rotasi, dan posisi.")
             } else {
                 // One pose per bone per frame: update the selected pose or upsert by name/frame.
                 selectedPose?.let { oldPose ->
                     current.keyframes.removeAll { it.bone == oldPose.bone && it.frame == oldPose.frame }
                 }
                 current.keyframes.removeAll { it.bone == boneName && it.frame == frame }
-                current.keyframes += DraftKeyframe(boneName, frame, x, y, z)
+                current.keyframes += DraftKeyframe(boneName, frame, x, y, z, posX, posY, posZ)
+                if (selectedPose != null && selectedPose.bone != boneName) {
+                    current.translationBones.remove(selectedPose.bone)
+                }
+                if (translationCheck.isChecked) current.translationBones.add(boneName)
+                else current.translationBones.remove(boneName)
                 current.keyframes.sortWith(compareBy<DraftKeyframe> { it.bone }.thenBy { it.frame })
                 editingKeyframe = null
                 selectedTimelineFrame = frame
@@ -302,7 +332,8 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 val details = text(
-                    "F${key.frame}  ${key.bone}\nX ${key.rx}   Y ${key.ry}   Z ${key.rz}",
+                    "F${key.frame}  ${key.bone}\nR: ${key.rx}, ${key.ry}, ${key.rz}" +
+                        if (current.translationBones.contains(key.bone)) "\nP: ${key.px}, ${key.py}, ${key.pz}" else "",
                     12, TEXT
                 )
                 row.addView(details, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -323,7 +354,7 @@ class MainActivity : Activity() {
         }
 
         card.addView(text(
-            "Draft menyimpan pose rotasi Euler. Export ANP3 alpha mengubahnya menjadi quaternion terkompresi (rotation-only); translasi root, preview skeleton 3D, interpolasi visual, dan edit track hasil import belum tersedia.",
+            "Export ANP3 memakai quaternion terkompresi; track yang dicentang menyimpan posisi sebagai translasi. Preview saat ini masih rig referensi, belum skeleton DFF yang terhubung ke pose.",
             11, MUTED
         ), lp(top = 10, bottom = 10))
         card.addView(actionButton("SIMPAN PROJECT (.JSON)", 0xFF2A3948.toInt()) { saveDraft() }, lp(bottom = 7))
