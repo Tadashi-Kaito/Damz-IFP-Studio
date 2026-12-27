@@ -203,7 +203,7 @@ class MainActivity : Activity() {
         card.addView(text("3D SKELETON PREVIEW", 11, ACCENT, true), lp(bottom = 7))
         val preview = SkeletonPreviewView(this)
         skeletonPreview = preview
-        updateSkeletonPreview(current, selectedPose?.frame ?: selectedTimelineFrame)
+        updateSkeletonPreview(current, selectedTimelineFrame)
         card.addView(
             preview,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(250)).apply {
