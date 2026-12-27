@@ -1,0 +1,219 @@
+package net.damz.ifpstudio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+class IfpParserTest {
+
+    @Test
+    fun parsesCompressedRootTrackAndCumulativeTime() {
+        val file = buildAnp3(
+            frameType = 4,
+            compressedFrames = listOf(
+                CompressedFrame(qw = 4096, deltaTime = 30, px = 1024, py = -512, pz = 0),
+                CompressedFrame(qw = 4096, deltaTime = 60, px = 0, py = 0, pz = 1024)
+            )
+        )
+
+        val report = IfpParser.inspect(file)
+
+        assertEquals("ANP3", report.format)
+        assertEquals("ped", report.internalName)
+        assertEquals(1, report.animations.size)
+        assertEquals("walk", report.animations[0].name)
+        assertEquals(1, report.totalBoneTracks)
+        assertEquals(2, report.totalKeyframes)
+
+        val track = report.animations[0].boneTracks.single()
+        assertEquals("Root", track.name)
+        assertEquals(0, track.boneId)
+        assertTrue(track.isCompressed)
+        assertTrue(track.hasTranslation)
+        assertEquals(2, track.frameCount)
+        assertEquals(1f, track.keyframes[0].rotationW, 0.0001f)
+        assertEquals(0.5f, track.keyframes[0].timeSeconds, 0.0001f)
+        assertEquals(0.5f, track.keyframes[0].cumulativeTimeSeconds, 0.0001f)
+        assertEquals(1f, track.keyframes[0].positionX, 0.0001f)
+        assertEquals(-0.5f, track.keyframes[0].positionY, 0.0001f)
+        assertEquals(1.5f, track.keyframes[1].cumulativeTimeSeconds, 0.0001f)
+        assertEquals(1f, track.keyframes[1].positionZ, 0.0001f)
+    }
+
+    @Test
+    fun parsesCompressedChildTrackWithoutTranslation() {
+        val file = buildAnp3(
+            frameType = 3,
+            compressedFrames = listOf(
+                CompressedFrame(qx = 2048, qy = -1024, qz = 0, qw = 3072, deltaTime = 15)
+            )
+        )
+
+        val report = IfpParser.inspect(file)
+        val track = report.animations.single().boneTracks.single()
+
+        assertFalse(track.hasTranslation)
+        assertEquals("KR00", track.frameTypeName)
+        assertEquals(0f, track.keyframes.single().positionX, 0f)
+        assertEquals(0.5f, track.keyframes.single().rotationX, 0.0001f)
+        assertEquals(-0.25f, track.keyframes.single().rotationY, 0.0001f)
+        assertEquals(0.25f, track.keyframes.single().timeSeconds, 0.0001f)
+    }
+
+    @Test
+    fun parsesUncompressedRootTrack() {
+        val file = buildAnp3(
+            frameType = 2,
+            uncompressedFrames = listOf(
+                UncompressedFrame(
+                    qx = 0.1f, qy = 0.2f, qz = 0.3f, qw = 0.9f,
+                    deltaTime = 0.25f, px = 2f, py = 3f, pz = 4f
+                )
+            )
+        )
+
+        val report = IfpParser.inspect(file)
+        val track = report.animations.single().boneTracks.single()
+
+        assertFalse(track.isCompressed)
+        assertTrue(track.hasTranslation)
+        assertEquals(0.25f, track.keyframes.single().timeSeconds, 0.0001f)
+        assertEquals(2f, track.keyframes.single().positionX, 0.0001f)
+        assertEquals(4f, track.keyframes.single().positionZ, 0.0001f)
+    }
+
+    @Test
+    fun reportsTruncatedKeyframeDataInsteadOfCrashing() {
+        val full = buildAnp3(
+            frameType = 4,
+            compressedFrames = listOf(CompressedFrame())
+        )
+        val truncated = full.copyOf(full.size - 1)
+
+        val report = IfpParser.inspect(truncated)
+
+        assertTrue(report.animations.isEmpty())
+        assertNotNull(report.warning)
+        assertTrue(report.warning!!.contains("terpotong"))
+    }
+
+    @Test
+    fun rejectsUnknownSignatureWithoutGuessingItsStructure() {
+        val report = IfpParser.inspect("NOPE".toByteArray(Charsets.US_ASCII))
+
+        assertEquals("NOPE", report.format)
+        assertTrue(report.animations.isEmpty())
+        assertNotNull(report.warning)
+    }
+
+    private data class CompressedFrame(
+        val qx: Int = 0,
+        val qy: Int = 0,
+        val qz: Int = 0,
+        val qw: Int = 4096,
+        val deltaTime: Int = 60,
+        val px: Int = 0,
+        val py: Int = 0,
+        val pz: Int = 0
+    )
+
+    private data class UncompressedFrame(
+        val qx: Float,
+        val qy: Float,
+        val qz: Float,
+        val qw: Float,
+        val deltaTime: Float,
+        val px: Float,
+        val py: Float,
+        val pz: Float
+    )
+
+    private fun buildAnp3(
+        frameType: Int,
+        compressedFrames: List<CompressedFrame> = emptyList(),
+        uncompressedFrames: List<UncompressedFrame> = emptyList()
+    ): ByteArray {
+        val frameBytes = ByteArrayOutputStream()
+        if (frameType == 3 || frameType == 4) {
+            compressedFrames.forEach { frame ->
+                frameBytes.writeI16(frame.qx)
+                frameBytes.writeI16(frame.qy)
+                frameBytes.writeI16(frame.qz)
+                frameBytes.writeI16(frame.qw)
+                // ANP3 packed structs store delta time immediately after rotation.
+                frameBytes.writeI16(frame.deltaTime)
+                if (frameType == 4) {
+                    frameBytes.writeI16(frame.px)
+                    frameBytes.writeI16(frame.py)
+                    frameBytes.writeI16(frame.pz)
+                }
+            }
+        } else {
+            uncompressedFrames.forEach { frame ->
+                frameBytes.writeF32(frame.qx)
+                frameBytes.writeF32(frame.qy)
+                frameBytes.writeF32(frame.qz)
+                frameBytes.writeF32(frame.qw)
+                frameBytes.writeF32(frame.deltaTime)
+                if (frameType == 2) {
+                    frameBytes.writeF32(frame.px)
+                    frameBytes.writeF32(frame.py)
+                    frameBytes.writeF32(frame.pz)
+                }
+            }
+        }
+
+        val frames = frameBytes.toByteArray()
+        val frameCount = if (frameType == 3 || frameType == 4) compressedFrames.size else uncompressedFrames.size
+        val output = ByteArrayOutputStream()
+
+        output.write("ANP3".toByteArray(Charsets.US_ASCII))
+        output.writeU32(0) // Patched below to the complete-file size convention.
+        output.writeFixedString("ped", 24)
+        output.writeU32(1)
+
+        output.writeFixedString("walk", 24)
+        output.writeU32(1)
+        output.writeU32(frames.size)
+        output.writeU32(if (frameType == 3 || frameType == 4) 1 else 0)
+
+        output.writeFixedString("Root", 24)
+        output.writeU32(frameType)
+        output.writeU32(frameCount)
+        output.writeU32(0)
+        output.write(frames)
+
+        val result = output.toByteArray()
+        ByteBuffer.wrap(result).order(ByteOrder.LITTLE_ENDIAN).putInt(4, result.size - 8)
+        return result
+    }
+
+    private fun ByteArrayOutputStream.writeFixedString(value: String, length: Int) {
+        val raw = value.toByteArray(Charsets.US_ASCII)
+        require(raw.size <= length)
+        write(raw)
+        repeat(length - raw.size) { write(0) }
+    }
+
+    private fun ByteArrayOutputStream.writeU32(value: Int) {
+        write(value and 0xFF)
+        write((value ushr 8) and 0xFF)
+        write((value ushr 16) and 0xFF)
+        write((value ushr 24) and 0xFF)
+    }
+
+    private fun ByteArrayOutputStream.writeI16(value: Int) {
+        write(value and 0xFF)
+        write((value shr 8) and 0xFF)
+    }
+
+    private fun ByteArrayOutputStream.writeF32(value: Float) {
+        val bits = java.lang.Float.floatToRawIntBits(value)
+        writeU32(bits)
+    }
+}
