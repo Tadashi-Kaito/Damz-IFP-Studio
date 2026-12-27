@@ -25,9 +25,10 @@ data class DraftBoneTrack(
 )
 
 /**
- * Experimental ANP3 writer for rotation-only draft projects.
+ * Experimental ANP3 writer for newly authored animation drafts.
  *
- * It writes one animation with compressed quaternion keyframes (frame type 3).
+ * It writes one animation with compressed quaternion tracks (frame type 3)
+ * and optional compressed translation tracks (frame type 4).
  * A round-trip parser check is possible, but the output still needs in-game
  * testing with the target GTA SA Android build before being considered final.
  */
