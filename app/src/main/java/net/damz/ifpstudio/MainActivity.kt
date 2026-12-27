@@ -394,7 +394,7 @@ class MainActivity : Activity() {
             setTextColor(TEXT)
             setHintTextColor(MUTED)
             inputType = inputMode
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = rounded(0xFF273341.toInt(), 10)
         }
