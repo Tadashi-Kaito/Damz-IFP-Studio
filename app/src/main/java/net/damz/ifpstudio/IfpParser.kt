@@ -19,9 +19,9 @@ data class IfpReport(
 )
 
 /**
- * Defensive, read-only inspector for the chunk directory commonly used by
- * GTA San Andreas ANP3 IFP files. It deliberately does not rewrite binary
- * chunks: a safe writer needs verified layouts for every animation track.
+ * Defensive, read-only inspector for ANP3 chunk containers.
+ * It does not rewrite binary chunks; a safe writer requires validated
+ * layouts for animation headers, bone tracks and compressed keyframes.
  */
 object IfpParser {
     private val ascii = Charset.forName("US-ASCII")
@@ -46,14 +46,7 @@ object IfpParser {
             else -> "Mode inspeksi baca-saja. Struktur track/keyframe belum diubah."
         }
 
-        return IfpReport(
-            isAnp3 = anp3,
-            fileSize = bytes.size,
-            declaredRootSize = rootSize,
-            chunks = chunks,
-            nameEntries = names.toList(),
-            warning = warning
-        )
+        return IfpReport(anp3, bytes.size, rootSize, chunks, names.toList(), warning)
     }
 
     private fun scan(
@@ -74,25 +67,30 @@ object IfpParser {
                 continue
             }
 
-            val rawLe = u32le(bytes, offset + 4) ?: run {
+            val rawLe = u32le(bytes, offset + 4)
+            if (rawLe == null) {
                 offset++
                 continue
             }
+
             val remaining = end - offset
-            val payloadLength = when {
-                rawLe in 0L..(remaining - 8).toLong() -> rawLe.toInt()
-                rawLe in 8L..remaining.toLong() -> (rawLe - 8L).toInt()
-                else -> {
-                    val rawBe = u32be(bytes, offset + 4)
-                    when {
-                        rawBe in 0L..(remaining - 8).toLong() -> rawBe.toInt()
-                        rawBe in 8L..remaining.toLong() -> (rawBe - 8L).toInt()
-                        else -> {
-                            offset++
-                            continue
-                        }
-                    }
+            var payloadLength = -1
+            if (rawLe <= (remaining - 8).toLong()) {
+                payloadLength = rawLe.toInt()
+            } else if (rawLe in 8L..remaining.toLong()) {
+                payloadLength = (rawLe - 8L).toInt()
+            } else {
+                val rawBe = u32be(bytes, offset + 4)
+                if (rawBe != null && rawBe <= (remaining - 8).toLong()) {
+                    payloadLength = rawBe.toInt()
+                } else if (rawBe != null && rawBe in 8L..remaining.toLong()) {
+                    payloadLength = (rawBe - 8L).toInt()
                 }
+            }
+
+            if (payloadLength < 0) {
+                offset++
+                continue
             }
 
             val payloadStart = offset + 8
@@ -111,7 +109,6 @@ object IfpParser {
                 scan(bytes, payloadStart, payloadEnd, depth + 1, chunks, names)
             }
 
-            // Zero-sized chunks are unusual; advance over the header to avoid a loop.
             offset = if (payloadLength == 0) offset + 8 else payloadEnd
         }
     }
@@ -119,9 +116,7 @@ object IfpParser {
     private fun readName(bytes: ByteArray, start: Int, end: Int): String? {
         var finish = start
         while (finish < end && bytes[finish].toInt() != 0) finish++
-        val value = String(bytes, start, finish - start, ascii)
-            .trim()
-            .trim('\u0000')
+        val value = String(bytes, start, finish - start, ascii).trim()
         if (value.isEmpty() || value.length > 64) return null
         if (value.any { it.code < 32 || it.code > 126 }) return null
         return value
