@@ -87,7 +87,7 @@ class MainActivity : Activity() {
 
         page.addView(text("DAMZ / MODDING TOOLS", 12, ACCENT, true), lp(bottom = 5))
         page.addView(text("IFP STUDIO", 29, TEXT, true), lp(bottom = 2))
-        page.addView(text("Android • GTA San Andreas • v0.1 alpha", 13, MUTED), lp(bottom = 18))
+        page.addView(text("Android • GTA San Andreas • v0.2 alpha", 13, MUTED), lp(bottom = 18))
 
         val intro = panel()
         intro.addView(text("Animation workshop", 18, TEXT, true), lp(bottom = 7))
@@ -190,6 +190,15 @@ class MainActivity : Activity() {
         card.addView(text("ANIMATION DRAFT", 11, ACCENT, true), lp(bottom = 7))
         card.addView(text(current.name, 19, TEXT, true), lp(bottom = 3))
         card.addView(text("${current.frameCount} frames  •  ${current.fps} FPS  •  ${current.frameCount.toFloat() / current.fps} detik", 12, MUTED), lp(bottom = 14))
+
+        card.addView(text("3D SKELETON PREVIEW", 11, ACCENT, true), lp(bottom = 7))
+        card.addView(
+            SkeletonPreviewView(this),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(250)).apply {
+                bottomMargin = dp(14)
+            }
+        )
+        card.addView(text("Ini rig referensi untuk melihat orientasi ruang. Skeleton DFF dan deformasi pose per-bone belum terhubung pada alpha ini.", 11, MUTED), lp(bottom = 14))
 
         card.addView(text("Tambah keyframe rotasi bone", 14, TEXT, true), lp(bottom = 4))
         card.addView(text("Gunakan nama bone/frame yang sama persis dengan skeleton DFF yang dipakai GTA SA.", 11, MUTED), lp(bottom = 8))
