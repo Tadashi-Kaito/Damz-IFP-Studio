@@ -67,6 +67,7 @@ class MainActivity : Activity() {
         private const val REQUEST_OPEN_PROJECT = 1005
         private const val MAX_PROJECT_BYTES = 8 * 1024 * 1024
         private const val MAX_FILE_BYTES = 128 * 1024 * 1024
+        private const val MAX_DRAFT_KEYFRAMES = 20000
         private const val BG = 0xFF10151D.toInt()
         private const val PANEL = 0xFF1A222D.toInt()
         private const val TEXT = 0xFFF2F5F8.toInt()
@@ -298,9 +299,15 @@ class MainActivity : Activity() {
                 toast("Nama bone harus 1-24 karakter ASCII.")
             } else if (frame == null || frame !in 0 until current.frameCount ||
                 x == null || y == null || z == null || posX == null || posY == null || posZ == null ||
+                !x.isFinite() || !y.isFinite() || !z.isFinite() ||
                 !posX.isFinite() || !posY.isFinite() || !posZ.isFinite()
             ) {
-                toast("Periksa frame, rotasi, dan posisi.")
+                toast("Periksa frame, rotasi, dan posisi. Nilai harus berupa angka terbatas.")
+            } else if (current.keyframes.size >= MAX_DRAFT_KEYFRAMES &&
+                current.keyframes.none { it.bone == boneName && it.frame == frame } &&
+                selectedPose == null
+            ) {
+                toast("Batas project adalah $MAX_DRAFT_KEYFRAMES keyframe.")
             } else {
                 // One pose per bone per frame: update the selected pose or upsert by name/frame.
                 selectedPose?.let { oldPose ->
