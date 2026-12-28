@@ -55,6 +55,8 @@ internal class AnimationPoseSampler(keyframes: List<DraftKeyframe>) {
             val amount = if (after.frame == before.frame) 0f else
                 ((frame - before.frame).toFloat() /
                     (after.frame - before.frame).toFloat()).coerceIn(0f, 1f)
+            fun interpolateLinear(from: Float, to: Float): Float =
+                from + (to - from) * amount
 
             rotations[track.name] = interpolateRotation(before, after, amount)
 
@@ -64,9 +66,9 @@ internal class AnimationPoseSampler(keyframes: List<DraftKeyframe>) {
             ) {
                 rootTrack = track
                 rootTranslation = floatArrayOf(
-                    interpolate(before.px, after.px),
-                    interpolate(before.py, after.py),
-                    interpolate(before.pz, after.pz)
+                    interpolateLinear(before.px, after.px),
+                    interpolateLinear(before.py, after.py),
+                    interpolateLinear(before.pz, after.pz)
                 )
             }
         }
