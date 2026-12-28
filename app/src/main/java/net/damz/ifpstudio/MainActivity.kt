@@ -454,8 +454,11 @@ class MainActivity : Activity() {
                 require(frameCount in 1..3000) { "Durasi project harus 1-3000 frame." }
 
                 val sourceKeys = json.getJSONArray("keyframes")
-                require(sourceKeys.length() <= 100000) { "Project memiliki terlalu banyak keyframe." }
+                require(sourceKeys.length() <= MAX_DRAFT_KEYFRAMES) {
+                    "Project memiliki terlalu banyak keyframe (maks. $MAX_DRAFT_KEYFRAMES)."
+                }
                 val loadedKeys = mutableListOf<DraftKeyframe>()
+                val uniqueFrames = mutableSetOf<Pair<String, Int>>()
                 for (index in 0 until sourceKeys.length()) {
                     val item = sourceKeys.getJSONObject(index)
                     val bone = item.getString("bone").trim()
@@ -470,6 +473,9 @@ class MainActivity : Activity() {
                         "Nama bone pada keyframe $index tidak valid."
                     }
                     require(frame in 0 until frameCount) { "Frame $frame berada di luar durasi project." }
+                    require(uniqueFrames.add(bone to frame)) {
+                        "Project memiliki keyframe ganda untuk bone '$bone' pada frame $frame."
+                    }
                     require(rx.isFinite() && ry.isFinite() && rz.isFinite()) { "Rotasi pada keyframe $index tidak valid." }
                     require(px.isFinite() && py.isFinite() && pz.isFinite()) { "Translasi pada keyframe $index tidak valid." }
                     loadedKeys += DraftKeyframe(bone, frame, rx, ry, rz, px, py, pz)
@@ -526,6 +532,9 @@ class MainActivity : Activity() {
                 imported += keyByFrame.values
             }
             require(imported.isNotEmpty()) { "Animasi ini tidak memiliki keyframe." }
+            require(imported.size <= MAX_DRAFT_KEYFRAMES) {
+                "Animasi memiliki ${imported.size} keyframe; editor membatasi draft hingga $MAX_DRAFT_KEYFRAMES."
+            }
             val safeFrameCount = (maximumFrame + 1).coerceIn(1, 3000)
             require(maximumFrame < 3000) { "Durasi animasi melebihi batas editor 3000 frame." }
             draft = AnimationDraft(animation.name.take(24), 60, safeFrameCount, imported, translationBones)
