@@ -311,6 +311,20 @@ class IfpParserTest {
     }
 
     @Test
+    fun parserRejectsFilesExceedingGlobalKeyframeLimit() {
+        val oversized = buildAnp3(
+            frameType = 3,
+            compressedFrames = List(250001) { CompressedFrame() }
+        )
+
+        val report = IfpParser.inspect(oversized)
+
+        assertTrue(report.animations.isEmpty())
+        assertNotNull(report.warning)
+        assertTrue(report.warning!!.contains("total keyframe melewati batas aman"))
+    }
+
+    @Test
     fun parserHandlesEveryShortHeaderWithoutThrowing() {
         for (size in 0..39) {
             val report = IfpParser.inspect(ByteArray(size))
