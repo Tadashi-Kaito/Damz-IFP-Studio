@@ -11,8 +11,8 @@ android {
         applicationId = "net.damz.ifpstudio"
         minSdk = 23
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.3.0-alpha03"
+        versionCode = 6
+        versionName = "0.3.0-alpha04"
 
         testInstrumentationRunner = "android.test.runner.AndroidJUnitRunner"
     }
