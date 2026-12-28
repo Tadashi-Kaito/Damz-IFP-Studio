@@ -31,3 +31,15 @@ internal fun findAdjacentKeyframeFrame(
         validFrames.filter { it > selectedFrame }.minOrNull()
     }
 }
+
+
+internal fun nextKeyframeVisibleCount(
+    currentVisibleCount: Int,
+    totalKeyframeCount: Int,
+    pageSize: Int = 100
+): Int {
+    if (totalKeyframeCount <= 0) return 0
+    val current = currentVisibleCount.coerceIn(0, totalKeyframeCount)
+    if (pageSize <= 0) return current
+    return (current + pageSize).coerceAtMost(totalKeyframeCount)
+}

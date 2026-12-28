@@ -48,4 +48,15 @@ class TimelineNavigationTest {
         assertNull(parseTimelineFrameInput("1.5", 20))
         assertNull(parseTimelineFrameInput("0", 0))
     }
+
+
+    @Test
+    fun revealsKeyframesInBoundedPages() {
+        assertEquals(200, nextKeyframeVisibleCount(100, 250))
+        assertEquals(250, nextKeyframeVisibleCount(200, 250))
+        assertEquals(250, nextKeyframeVisibleCount(900, 250))
+        assertEquals(0, nextKeyframeVisibleCount(10, 0))
+        assertEquals(100, nextKeyframeVisibleCount(100, 250, 0))
+        assertEquals(0, nextKeyframeVisibleCount(-5, 250, 0))
+    }
 }

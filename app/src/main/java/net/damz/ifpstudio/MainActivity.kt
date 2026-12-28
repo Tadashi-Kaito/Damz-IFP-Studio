@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     private var pendingProjectJson: String? = null
     private var pendingIfpBytes: ByteArray? = null
     private var editingKeyframe: DraftKeyframe? = null
+    private var visibleKeyframeCount: Int = KEYFRAME_PAGE_SIZE
     private var selectedTimelineFrame: Int = 0
     private var skeletonPreview: SkeletonPreviewView? = null
     private var previewPoseSampler: AnimationPoseSampler? = null
@@ -65,6 +66,7 @@ class MainActivity : Activity() {
         private const val MAX_PROJECT_BYTES = 8 * 1024 * 1024
         private const val MAX_FILE_BYTES = 128 * 1024 * 1024
         private const val MAX_DRAFT_KEYFRAMES = 20000
+        private const val KEYFRAME_PAGE_SIZE = 100
         private const val BG = 0xFF10151D.toInt()
         private const val PANEL = 0xFF1A222D.toInt()
         private const val TEXT = 0xFFF2F5F8.toInt()
@@ -432,14 +434,15 @@ class MainActivity : Activity() {
         if (current.keyframes.isEmpty()) {
             card.addView(text("Belum ada keyframe. Pilih bone dan tambahkan pose pertama.", 12, MUTED), lp(bottom = 8))
         } else {
-            current.keyframes.forEachIndexed { index, key ->
+            val visibleKeyframes = current.keyframes.take(visibleKeyframeCount)
+            visibleKeyframes.forEachIndexed { index, key ->
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 val details = text(
-                    "F${key.frame}  ${key.bone}\nR: ${key.rx}, ${key.ry}, ${key.rz}" +
-                        if (current.translationBones.contains(key.bone)) "\nP: ${key.px}, ${key.py}, ${key.pz}" else "",
+                    "F${key.frame}  ${key.bone}\\nR: ${key.rx}, ${key.ry}, ${key.rz}" +
+                        if (current.translationBones.contains(key.bone)) "\\nP: ${key.px}, ${key.py}, ${key.pz}" else "",
                     12, TEXT
                 )
                 row.addView(details, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -456,6 +459,20 @@ class MainActivity : Activity() {
                 }
                 row.addView(remove, LinearLayout.LayoutParams(dp(75), dp(42)))
                 card.addView(row, lp(bottom = 7))
+            }
+            if (visibleKeyframes.size < current.keyframes.size) {
+                card.addView(text(
+                    "Menampilkan ${visibleKeyframes.size} dari ${current.keyframes.size} keyframe.",
+                    11, MUTED
+                ), lp(top = 3, bottom = 5))
+                card.addView(actionButton("TAMPILKAN 100 LAGI", 0xFF2A3948.toInt()) {
+                    visibleKeyframeCount = nextKeyframeVisibleCount(
+                        visibleKeyframeCount,
+                        current.keyframes.size,
+                        KEYFRAME_PAGE_SIZE
+                    )
+                    render()
+                }, lp(bottom = 8))
             }
         }
 
