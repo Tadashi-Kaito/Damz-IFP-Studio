@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private var pendingIfpBytes: ByteArray? = null
     private var editingKeyframe: DraftKeyframe? = null
     private var visibleKeyframeCount: Int = KEYFRAME_PAGE_SIZE
+    private var keyframeSearchQuery: String = ""
     private var selectedTimelineFrame: Int = 0
     private var skeletonPreview: SkeletonPreviewView? = null
     private var previewPoseSampler: AnimationPoseSampler? = null
@@ -430,12 +431,52 @@ class MainActivity : Activity() {
             }, lp(bottom = 12))
         }
 
-        card.addView(text("KEYFRAMES  •  ${current.keyframes.size}", 13, TEXT, true), lp(bottom = 6))
+        card.addView(text("CARI KEYFRAME", 11, ACCENT, true), lp(bottom = 5))
+        val keyframeSearchInput = editField(
+            "Nama bone atau frame (mis. Root / 12)",
+            keyframeSearchQuery,
+            InputType.TYPE_CLASS_TEXT
+        )
+        val keyframeSearchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        keyframeSearchRow.addView(
+            keyframeSearchInput,
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) }
+        )
+        keyframeSearchRow.addView(
+            actionButton("FILTER", ACCENT) {
+                keyframeSearchQuery = keyframeSearchInput.text.toString().trim()
+                visibleKeyframeCount = KEYFRAME_PAGE_SIZE
+                render()
+            },
+            LinearLayout.LayoutParams(dp(82), dp(48)).apply { rightMargin = dp(5) }
+        )
+        keyframeSearchRow.addView(
+            actionButton("RESET", 0xFF2A3948.toInt()) {
+                keyframeSearchQuery = ""
+                visibleKeyframeCount = KEYFRAME_PAGE_SIZE
+                render()
+            },
+            LinearLayout.LayoutParams(dp(76), dp(48))
+        )
+        card.addView(keyframeSearchRow, lp(bottom = 12))
+
+        val matchingKeyframes = filterKeyframes(current.keyframes, keyframeSearchQuery)
+        val keyframeCountLabel = if (keyframeSearchQuery.isBlank()) {
+            "${matchingKeyframes.size}"
+        } else {
+            "${matchingKeyframes.size} / ${current.keyframes.size}"
+        }
+        card.addView(text("KEYFRAMES  •  $keyframeCountLabel", 13, TEXT, true), lp(bottom = 6))
         if (current.keyframes.isEmpty()) {
             card.addView(text("Belum ada keyframe. Pilih bone dan tambahkan pose pertama.", 12, MUTED), lp(bottom = 8))
+        } else if (matchingKeyframes.isEmpty()) {
+            card.addView(text("Tidak ada keyframe yang cocok dengan filter '${keyframeSearchQuery}'.", 12, MUTED), lp(bottom = 8))
         } else {
-            val visibleKeyframes = current.keyframes.take(visibleKeyframeCount)
-            visibleKeyframes.forEachIndexed { index, key ->
+            val visibleKeyframes = matchingKeyframes.take(visibleKeyframeCount)
+            visibleKeyframes.forEach { key ->
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -453,22 +494,25 @@ class MainActivity : Activity() {
                 }
                 row.addView(edit, LinearLayout.LayoutParams(dp(70), dp(42)).apply { rightMargin = dp(5) })
                 val remove = actionButton("HAPUS", 0xFF54323A.toInt()) {
-                    current.keyframes.removeAt(index)
+                    current.keyframes.remove(key)
+                    if (current.keyframes.none { it.bone == key.bone }) {
+                        current.translationBones.remove(key.bone)
+                    }
                     if (editingKeyframe == key) editingKeyframe = null
                     render()
                 }
                 row.addView(remove, LinearLayout.LayoutParams(dp(75), dp(42)))
                 card.addView(row, lp(bottom = 7))
             }
-            if (visibleKeyframes.size < current.keyframes.size) {
+            if (visibleKeyframes.size < matchingKeyframes.size) {
                 card.addView(text(
-                    "Menampilkan ${visibleKeyframes.size} dari ${current.keyframes.size} keyframe.",
+                    "Menampilkan ${visibleKeyframes.size} dari ${matchingKeyframes.size} hasil filter.",
                     11, MUTED
                 ), lp(top = 3, bottom = 5))
                 card.addView(actionButton("TAMPILKAN 100 LAGI", 0xFF2A3948.toInt()) {
                     visibleKeyframeCount = nextKeyframeVisibleCount(
                         visibleKeyframeCount,
-                        current.keyframes.size,
+                        matchingKeyframes.size,
                         KEYFRAME_PAGE_SIZE
                     )
                     render()
@@ -484,6 +528,8 @@ class MainActivity : Activity() {
         card.addView(actionButton("EXPORT ANP3 IFP (EKSPERIMENTAL)", ACCENT) { exportDraftIfp() }, lp(bottom = 7))
         card.addView(actionButton("TUTUP PROJECT", 0xFF54323A.toInt()) {
             draft = null
+            keyframeSearchQuery = ""
+            visibleKeyframeCount = KEYFRAME_PAGE_SIZE
             editingKeyframe = null
             selectedTimelineFrame = 0
             skeletonPreview = null
@@ -713,6 +759,8 @@ class MainActivity : Activity() {
             val safeFrameCount = (maximumFrame + 1).coerceIn(1, 3000)
             require(maximumFrame < 3000) { "Durasi animasi melebihi batas editor 3000 frame." }
             draft = AnimationDraft(animation.name.take(24), 60, safeFrameCount, imported, translationBones)
+            keyframeSearchQuery = ""
+            visibleKeyframeCount = KEYFRAME_PAGE_SIZE
             editingKeyframe = null
             selectedTimelineFrame = 0
             render()
@@ -862,6 +910,8 @@ class MainActivity : Activity() {
                     toast("Nama harus 1-24 karakter ASCII, frame 1-3000, dan FPS 1-60.")
                 } else {
                     draft = AnimationDraft(projectName, frameRate, frameCount)
+                    keyframeSearchQuery = ""
+                    visibleKeyframeCount = KEYFRAME_PAGE_SIZE
                     editingKeyframe = null
                     selectedTimelineFrame = 0
                     render()

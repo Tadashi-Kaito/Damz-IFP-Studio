@@ -16,6 +16,7 @@ Android-first animation workspace for GTA San Andreas IFP modding.
 - Inspect animation names, bone names/IDs, track types, frame counts and keyframe samples.
 - Convert an imported ANP3 animation into an editable draft.
 - Create, edit and delete Euler rotation keyframes with a touch timeline.
+- Search keyframes by bone-name substring or exact frame number, with pagination applied to filtered results.
 - Set optional per-track translation values and retain them in project JSON.
 - Save and reopen `.ifpstudio.json` projects (version 1 and 2).
 - Export a new experimental ANP3 IFP containing compressed rotation-only (type 3) and optional rotation+translation (type 4) tracks.
