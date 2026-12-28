@@ -262,7 +262,49 @@ class MainActivity : Activity() {
         }
         previewTimeline = timeline
         previewFrameReadout = frameReadout
-        card.addView(timeline, lp(bottom = 8))
+        card.addView(timeline, lp(bottom = 6))
+
+        val navigationRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun navigationButton(label: String, onClick: () -> Unit) {
+            val button = actionButton(label, 0xFF2A3948.toInt(), onClick)
+            navigationRow.addView(
+                button,
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (navigationRow.childCount > 0) leftMargin = dp(4)
+                }
+            )
+        }
+        navigationButton("−1") {
+            selectTimelineFrame(current, selectedTimelineFrame - 1)
+        }
+        navigationButton("KEY ◀") {
+            val frame = findAdjacentKeyframeFrame(
+                current.keyframes.map { it.frame },
+                selectedTimelineFrame,
+                direction = -1,
+                frameCount = current.frameCount
+            )
+            if (frame != null) selectTimelineFrame(current, frame)
+            else toast("Tidak ada keyframe sebelumnya.")
+        }
+        navigationButton("KEY ▶") {
+            val frame = findAdjacentKeyframeFrame(
+                current.keyframes.map { it.frame },
+                selectedTimelineFrame,
+                direction = 1,
+                frameCount = current.frameCount
+            )
+            if (frame != null) selectTimelineFrame(current, frame)
+            else toast("Tidak ada keyframe berikutnya.")
+        }
+        navigationButton("+1") {
+            selectTimelineFrame(current, selectedTimelineFrame + 1)
+        }
+        card.addView(navigationRow, lp(bottom = 8))
+
         previewPlaybackButton = actionButton("▶ Putar preview", 0xFF2A3948.toInt()) {
             togglePreviewPlayback(current)
         }
@@ -395,6 +437,16 @@ class MainActivity : Activity() {
             render()
         })
         page.addView(card, lp(top = 14))
+    }
+
+    private fun selectTimelineFrame(current: AnimationDraft, requestedFrame: Int) {
+        stopPreviewPlayback()
+        val frame = clampTimelineFrame(requestedFrame, current.frameCount) ?: return
+        selectedTimelineFrame = frame
+        previewTimeline?.progress = frame
+        previewFrameInput?.setText(frame.toString())
+        previewFrameReadout?.text = "TIMELINE  •  FRAME $frame / " + (current.frameCount - 1)
+        updateSkeletonPreview(current, frame)
     }
 
     private fun togglePreviewPlayback(current: AnimationDraft) {

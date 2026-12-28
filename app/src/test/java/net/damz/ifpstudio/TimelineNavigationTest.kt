@@ -1,0 +1,38 @@
+package net.damz.ifpstudio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class TimelineNavigationTest {
+
+    @Test
+    fun clampsFrameSelectionToTimelineBounds() {
+        assertEquals(0, clampTimelineFrame(-3, 40))
+        assertEquals(39, clampTimelineFrame(80, 40))
+        assertEquals(12, clampTimelineFrame(12, 40))
+        assertNull(clampTimelineFrame(0, 0))
+    }
+
+    @Test
+    fun findsPreviousAndNextKeyframes() {
+        val frames = listOf(0, 8, 8, 16, 28)
+        assertEquals(8, findAdjacentKeyframeFrame(frames, 12, -1, 30))
+        assertEquals(16, findAdjacentKeyframeFrame(frames, 12, 1, 30))
+    }
+
+    @Test
+    fun ignoresInvalidFramesAndReturnsNullAtTimelineEdges() {
+        val frames = listOf(-1, 0, 9, 30, 35)
+        assertNull(findAdjacentKeyframeFrame(frames, 0, -1, 30))
+        assertEquals(9, findAdjacentKeyframeFrame(frames, 0, 1, 30))
+        assertNull(findAdjacentKeyframeFrame(frames, 29, 1, 30))
+    }
+
+    @Test
+    fun rejectsInvalidDirectionAndFrameCount() {
+        assertNull(findAdjacentKeyframeFrame(listOf(2), 0, 0, 10))
+        assertNull(findAdjacentKeyframeFrame(listOf(2), 0, 2, 10))
+        assertNull(findAdjacentKeyframeFrame(listOf(2), 0, 1, 0))
+    }
+}

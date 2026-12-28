@@ -1,0 +1,27 @@
+package net.damz.ifpstudio
+
+internal fun clampTimelineFrame(frame: Int, frameCount: Int): Int? {
+    if (frameCount <= 0) return null
+    return frame.coerceIn(0, frameCount - 1)
+}
+
+/**
+ * Finds the closest keyframe strictly before or after the selected timeline frame.
+ * Invalid frame indices are ignored and duplicate frame values are collapsed.
+ */
+internal fun findAdjacentKeyframeFrame(
+    keyframes: List<Int>,
+    selectedFrame: Int,
+    direction: Int,
+    frameCount: Int
+): Int? {
+    if (frameCount <= 0 || direction !in -1..1 || direction == 0) return null
+    val validFrames = keyframes.asSequence()
+        .filter { it in 0 until frameCount }
+        .distinct()
+    return if (direction < 0) {
+        validFrames.filter { it < selectedFrame }.maxOrNull()
+    } else {
+        validFrames.filter { it > selectedFrame }.minOrNull()
+    }
+}
