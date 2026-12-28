@@ -456,6 +456,40 @@ class MainActivity : Activity() {
                     }
                 }
             }, lp(bottom = 7))
+            card.addView(actionButton("DUPLIKASI SELURUH POSE KE FRAME", 0xFF2A3948.toInt()) {
+                val targetFrame = parseTimelineFrameInput(
+                    frameInput.text.toString(),
+                    current.frameCount
+                )
+                if (targetFrame == null) {
+                    toast("Masukkan nomor frame 0-${current.frameCount - 1}.")
+                } else {
+                    try {
+                        val duplicatedPose = duplicatePoseToFrame(
+                            current.keyframes,
+                            selectedPose.frame,
+                            targetFrame,
+                            current.frameCount
+                        )
+                        if (current.keyframes.size + duplicatedPose.size > MAX_DRAFT_KEYFRAMES) {
+                            throw IllegalArgumentException("Batas project adalah $MAX_DRAFT_KEYFRAMES keyframe.")
+                        }
+                        draftHistory.record(current.keyframes, current.translationBones)
+                        current.keyframes.addAll(duplicatedPose)
+                        current.keyframes.sortWith(
+                            compareBy<DraftKeyframe> { it.bone }.thenBy { it.frame }
+                        )
+                        selectedTimelineFrame = targetFrame
+                        editingKeyframe = duplicatedPose.firstOrNull {
+                            it.bone == selectedPose.bone
+                        }
+                        render()
+                        toast("${duplicatedPose.size} keyframe pose disalin ke frame $targetFrame.")
+                    } catch (error: IllegalArgumentException) {
+                        toast(error.message ?: "Pose tidak dapat diduplikasi.")
+                    }
+                }
+            }, lp(bottom = 7))
             card.addView(actionButton("BATAL EDIT", 0xFF2A3948.toInt()) {
                 editingKeyframe = null
                 render()
