@@ -30,17 +30,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
-private data class DraftKeyframe(
-    val bone: String,
-    val frame: Int,
-    val rx: Float,
-    val ry: Float,
-    val rz: Float,
-    val px: Float = 0f,
-    val py: Float = 0f,
-    val pz: Float = 0f
-)
-
 private data class AnimationDraft(
     val name: String,
     val fps: Int,
@@ -450,38 +439,8 @@ class MainActivity : Activity() {
     }
 
     private fun updateSkeletonPreview(current: AnimationDraft, frame: Int) {
-        val pose = mutableMapOf<String, FloatArray>()
-        var rootTranslation = FloatArray(3)
-        current.keyframes.groupBy { it.bone }.forEach { (bone, source) ->
-            val keys = source.sortedBy { it.frame }
-            if (keys.isEmpty()) return@forEach
-            val before = keys.lastOrNull { it.frame <= frame } ?: keys.first()
-            val after = keys.firstOrNull { it.frame >= frame } ?: before
-            val amount = if (after.frame == before.frame) 0f
-                else ((frame - before.frame).toFloat() / (after.frame - before.frame).toFloat()).coerceIn(0f, 1f)
-
-            fun interpolate(from: Float, to: Float): Float = from + (to - from) * amount
-            fun interpolateAngle(from: Float, to: Float): Float {
-                val shortestDelta = ((to - from + 540f) % 360f) - 180f
-                return from + shortestDelta * amount
-            }
-
-            pose[bone] = floatArrayOf(
-                interpolateAngle(before.rx, after.rx),
-                interpolateAngle(before.ry, after.ry),
-                interpolateAngle(before.rz, after.rz)
-            )
-
-            val normalizedBone = bone.lowercase().filter { it.isLetterOrDigit() }
-            if (normalizedBone in setOf("root", "pelvis", "hips")) {
-                rootTranslation = floatArrayOf(
-                    interpolate(before.px, after.px),
-                    interpolate(before.py, after.py),
-                    interpolate(before.pz, after.pz)
-                )
-            }
-        }
-        skeletonPreview?.setBonePose(pose, rootTranslation)
+        val sampled = AnimationPoseSampler.sample(current.keyframes, frame)
+        skeletonPreview?.setBonePose(sampled.rotations, sampled.rootTranslation)
     }
 
     private fun openIfpPicker() {
