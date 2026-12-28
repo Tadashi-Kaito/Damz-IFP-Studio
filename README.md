@@ -2,7 +2,7 @@
 
 Android-first animation workspace for GTA San Andreas IFP modding.
 
-**Current version:** 0.3.0-alpha02  
+**Current version:** 0.3.0-alpha03  
 **Application ID:** `net.damz.ifpstudio`  
 **Minimum Android:** 6.0 (API 23)  
 **Build:** Android Gradle Plugin 8.7.3, Kotlin 2.0.21, Gradle 8.9, JDK 17
@@ -25,7 +25,9 @@ Android-first animation workspace for GTA San Andreas IFP modding.
 - Set optional per-track translation values and retain them in project JSON.
 - Save and reopen `.ifpstudio.json` projects (version 1 and 2), with standalone schema validation and size/keyframe limits.
 - Export a new experimental ANP3 IFP containing compressed rotation-only (type 3) and optional rotation+translation (type 4) tracks.
-- Preview recognized bone rotations on a rotatable reference humanoid rig.
+- Render a shaded, rotatable 3D humanoid mannequin in an OpenGL ES 2.0 viewport.
+- Select reference bones by tapping the model, pinch to zoom, orbit the camera, and drag selected bones in pose-edit mode.
+- Reflect selected-bone rotations in the keyframe editor and timeline.
 - Interpolate rotations with shortest-path quaternion SLERP between keyframes while preserving continuous Euler readouts.
 - Copy an imported IFP unchanged.
 - Run parser and writer round-trip tests in GitHub Actions.
@@ -34,7 +36,7 @@ Android-first animation workspace for GTA San Andreas IFP modding.
 
 The reader targets **GTA SA ANP3** and validates record bounds before reading. The experimental writer produces one animation block per exported file. It supports compressed rotation and optional translation tracks, with 1/60-second time quantization and an export limit of 60 FPS.
 
-This remains an alpha modding tool. ANPK parsing, DFF mesh/skeleton loading, exact model-specific bone hierarchy mapping, full 3D skin deformation, editing multiple animations while preserving an imported source pack, and game-tested compatibility across GTA SA Android builds are not complete. The included preview is a reference humanoid rig, not a loaded GTA SA character. Every exported IFP must be tested in-game before being used in a released mod.
+This remains an alpha modding tool. ANPK parsing, DFF mesh/skeleton loading, exact model-specific bone hierarchy mapping, full 3D skin deformation, editing multiple animations while preserving an imported source pack, and game-tested compatibility across GTA SA Android builds are not complete. The included preview is a generated reference mannequin, not a loaded GTA SA DFF character. It is useful for drafting poses but does not reproduce model-specific skin weights or every GTA skeleton hierarchy. Every exported IFP must be tested in-game before being used in a released mod.
 
 ANP3 frame types:
 - `1`: uncompressed rotation
@@ -53,7 +55,7 @@ The format reader/writer is based on the documented GTA SA layout and reverse-en
 
 1. Validate new rotation/translation exports in GTA SA Android and compare more real Android ANP3 samples.
 2. Add DFF frame hierarchy and model skeleton import.
-3. Replace the reference rig with a DFF-driven 3D character preview and exact pose mapping.
+3. Add a RenderWare DFF/Clump loader, extract the frame hierarchy and skin data, then bind imported IFP tracks to the exact DFF skeleton.
 4. Add ANPK parsing and multi-animation/source-pack editing.
 5. Expand interpolation and animation playback, then stabilize IFP export.
 
