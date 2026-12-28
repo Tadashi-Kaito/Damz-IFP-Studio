@@ -37,6 +37,7 @@ object Anp3Writer {
     private const val QUATERNION_SCALE = 4096f
     private const val TIME_SCALE = 60f
     private const val FRAME_TYPE_COMPRESSED_ROTATION = 3
+    private const val MAX_TOTAL_KEYFRAMES = 20000
 
     fun encode(
         blockName: String,
@@ -55,6 +56,10 @@ object Anp3Writer {
         val validTracks = tracks.filter { it.keyframes.isNotEmpty() }
         require(validTracks.isNotEmpty()) { "Tambahkan minimal satu keyframe sebelum export." }
         require(validTracks.size <= 4096) { "Terlalu banyak bone track untuk satu animasi." }
+        val totalKeyframes = validTracks.sumOf { it.keyframes.size.toLong() }
+        require(totalKeyframes <= MAX_TOTAL_KEYFRAMES) {
+            "Total keyframe melewati batas export ($MAX_TOTAL_KEYFRAMES)."
+        }
 
         val encodedTracks = validTracks.map { track ->
             val boneName = validateFixedName(track.name, "nama bone")
