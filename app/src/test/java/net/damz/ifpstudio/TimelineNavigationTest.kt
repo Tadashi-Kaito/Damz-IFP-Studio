@@ -35,4 +35,17 @@ class TimelineNavigationTest {
         assertNull(findAdjacentKeyframeFrame(listOf(2), 0, 2, 10))
         assertNull(findAdjacentKeyframeFrame(listOf(2), 0, 1, 0))
     }
+
+    @Test
+    fun parsesOnlyValidTimelineFrameInput() {
+        assertEquals(0, parseTimelineFrameInput("0", 20))
+        assertEquals(19, parseTimelineFrameInput(" 19 ", 20))
+        assertEquals(7, parseTimelineFrameInput("7", 20))
+        assertNull(parseTimelineFrameInput("", 20))
+        assertNull(parseTimelineFrameInput("abc", 20))
+        assertNull(parseTimelineFrameInput("-1", 20))
+        assertNull(parseTimelineFrameInput("20", 20))
+        assertNull(parseTimelineFrameInput("1.5", 20))
+        assertNull(parseTimelineFrameInput("0", 0))
+    }
 }

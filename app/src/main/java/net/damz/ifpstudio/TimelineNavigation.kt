@@ -1,5 +1,11 @@
 package net.damz.ifpstudio
 
+internal fun parseTimelineFrameInput(value: String, frameCount: Int): Int? {
+    if (frameCount <= 0) return null
+    val frame = value.trim().toIntOrNull() ?: return null
+    return frame.takeIf { it in 0 until frameCount }
+}
+
 internal fun clampTimelineFrame(frame: Int, frameCount: Int): Int? {
     if (frameCount <= 0) return null
     return frame.coerceIn(0, frameCount - 1)

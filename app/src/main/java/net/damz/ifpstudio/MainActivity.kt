@@ -236,7 +236,26 @@ class MainActivity : Activity() {
             InputType.TYPE_CLASS_NUMBER
         )
         previewFrameInput = frameInput
-        card.addView(frameInput, lp(bottom = 5))
+        val frameInputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        frameInputRow.addView(
+            frameInput,
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(7) }
+        )
+        frameInputRow.addView(actionButton("GO", ACCENT) {
+            val requestedFrame = parseTimelineFrameInput(
+                frameInput.text.toString(),
+                current.frameCount
+            )
+            if (requestedFrame == null) {
+                toast("Masukkan nomor frame 0-" + (current.frameCount - 1) + ".")
+            } else {
+                selectTimelineFrame(current, requestedFrame)
+            }
+        }, LinearLayout.LayoutParams(dp(76), dp(48)))
+        card.addView(frameInputRow, lp(bottom = 5))
         val frameReadout = text(
             "TIMELINE  •  FRAME ${frameInput.text} / ${current.frameCount - 1}",
             11, ACCENT, true
