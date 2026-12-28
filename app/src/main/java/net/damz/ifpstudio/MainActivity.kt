@@ -50,6 +50,7 @@ class MainActivity : Activity() {
     private var keyframeSearchQuery: String = ""
     private var selectedTimelineFrame: Int = 0
     private var skeletonPreview: SkeletonPreviewView? = null
+    private var selectedPreviewBone: String = "Root"
     private var previewPoseSampler: AnimationPoseSampler? = null
     private var previewPlaybackAnimator: ValueAnimator? = null
     private var previewPlaybackButton: Button? = null
@@ -101,7 +102,7 @@ class MainActivity : Activity() {
 
         page.addView(text("DAMZ / MODDING TOOLS", 12, ACCENT, true), lp(bottom = 5))
         page.addView(text("IFP STUDIO", 29, TEXT, true), lp(bottom = 2))
-        page.addView(text("Android • GTA San Andreas • v0.3.0-alpha02", 13, MUTED), lp(bottom = 18))
+        page.addView(text("Android • GTA San Andreas • v0.3.0-alpha03", 13, MUTED), lp(bottom = 18))
 
         val intro = panel()
         intro.addView(text("Animation workshop", 18, TEXT, true), lp(bottom = 7))
@@ -209,16 +210,23 @@ class MainActivity : Activity() {
         card.addView(text("3D SKELETON PREVIEW", 11, ACCENT, true), lp(bottom = 7))
         val preview = SkeletonPreviewView(this)
         skeletonPreview = preview
+        preview.setSelectedBone(selectedPreviewBone)
         updateSkeletonPreview(current, selectedTimelineFrame)
         card.addView(
             preview,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(250)).apply {
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(430)).apply {
                 bottomMargin = dp(14)
             }
         )
-        card.addView(text("Rig referensi menampilkan rotasi bone yang dikenali serta translasi root secara sederhana. Model, hierarki, dan skala DFF asli belum dimuat; preview bukan representasi persis skin GTA SA.", 11, MUTED), lp(bottom = 14))
+        var poseEditMode = false
+        card.addView(actionButton("MODE KAMERA / EDIT BONE", 0xFF2A3948.toInt()) {
+            poseEditMode = !poseEditMode
+            preview.setPoseEditMode(poseEditMode)
+            toast(if (poseEditMode) "Mode edit bone aktif: drag model untuk memutar bone terpilih." else "Mode kamera aktif: drag untuk memutar kamera.")
+        }, lp(bottom = 8))
+        card.addView(text("Mannequin humanoid 3D bawaan. Ketuk bagian tubuh untuk memilih bone, cubit untuk zoom, dan aktifkan Mode Edit Bone untuk mengubah rotasi dengan drag.", 11, MUTED), lp(bottom = 14))
 
-        val selectedPose = editingKeyframe?.takeIf { current.keyframes.contains(it) }
+        var selectedPose = editingKeyframe?.takeIf { current.keyframes.contains(it) }
         card.addView(text(
             if (selectedPose == null) "Tambah keyframe rotasi bone" else "Edit keyframe terpilih",
             14, TEXT, true
@@ -226,7 +234,7 @@ class MainActivity : Activity() {
         card.addView(text("Gunakan nama bone/frame yang sama persis dengan skeleton DFF yang dipakai GTA SA.", 11, MUTED), lp(bottom = 8))
         val boneNameInput = editField(
             "Nama bone (maks. 24 karakter ASCII)",
-            selectedPose?.bone ?: "Root",
+            selectedPose?.bone ?: selectedPreviewBone,
             InputType.TYPE_CLASS_TEXT
         )
         card.addView(boneNameInput, lp(bottom = 8))
@@ -447,6 +455,41 @@ class MainActivity : Activity() {
         positionRow.addView(py, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
         positionRow.addView(pz, LinearLayout.LayoutParams(0, dp(48), 1f))
         card.addView(positionRow, lp(bottom = 10))
+
+        preview.onBoneSelected = { picked ->
+            selectedPreviewBone = picked
+            preview.setSelectedBone(picked)
+            boneNameInput.setText(picked)
+            val existing = current.keyframes.firstOrNull {
+                it.bone.equals(picked, ignoreCase = true) && it.frame == selectedTimelineFrame
+            }
+            selectedPose = existing
+            editingKeyframe = existing
+            if (existing != null) {
+                rx.setText(existing.rx.toString())
+                ry.setText(existing.ry.toString())
+                rz.setText(existing.rz.toString())
+                px.setText(existing.px.toString())
+                py.setText(existing.py.toString())
+                pz.setText(existing.pz.toString())
+                translationCheck.isChecked = current.translationBones.contains(picked)
+                toast("Bone $picked dipilih; keyframe frame $selectedTimelineFrame dimuat.")
+            } else {
+                rx.setText("0")
+                ry.setText("0")
+                rz.setText("0")
+                px.setText("0")
+                py.setText("0")
+                pz.setText("0")
+                translationCheck.isChecked = current.translationBones.contains(picked)
+                toast("Bone $picked dipilih.")
+            }
+        }
+        preview.onBonePoseChanged = { _, rotation ->
+            rx.setText(rotation.getOrElse(0) { 0f }.toString())
+            ry.setText(rotation.getOrElse(1) { 0f }.toString())
+            rz.setText(rotation.getOrElse(2) { 0f }.toString())
+        }
 
         card.addView(actionButton(if (selectedPose == null) "TAMBAH KEYFRAME" else "UPDATE KEYFRAME", ACCENT) {
             val frame = frameInput.text.toString().toIntOrNull()
@@ -691,7 +734,7 @@ class MainActivity : Activity() {
         }
 
         card.addView(text(
-            "Export ANP3 memakai quaternion terkompresi; track yang dicentang menyimpan posisi sebagai translasi. Preview saat ini masih rig referensi, belum skeleton DFF yang terhubung ke pose.",
+            "Export ANP3 memakai quaternion terkompresi; track yang dicentang menyimpan posisi sebagai translasi. Mannequin 3D bawaan adalah rig referensi untuk menyusun pose, bukan skin DFF asli.",
             11, MUTED
         ), lp(top = 10, bottom = 10))
         card.addView(actionButton("SIMPAN PROJECT (.JSON)", 0xFF2A3948.toInt()) { saveDraft() }, lp(bottom = 7))
@@ -781,8 +824,14 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        skeletonPreview?.onResume()
+    }
+
     override fun onPause() {
         stopPreviewPlayback()
+        skeletonPreview?.onPause()
         super.onPause()
     }
 
