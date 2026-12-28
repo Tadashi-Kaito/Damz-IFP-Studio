@@ -466,6 +466,8 @@ class MainActivity : Activity() {
                 !posX.isFinite() || !posY.isFinite() || !posZ.isFinite()
             ) {
                 toast("Periksa frame, rotasi, dan posisi. Nilai harus berupa angka terbatas.")
+            } else if (hasKeyframeCollision(current.keyframes, boneName, frame, selectedPose)) {
+                toast("Bone '$boneName' sudah memiliki keyframe pada frame $frame. Pilih keyframe tersebut untuk mengeditnya.")
             } else if (current.keyframes.size >= MAX_DRAFT_KEYFRAMES &&
                 current.keyframes.none { it.bone == boneName && it.frame == frame } &&
                 selectedPose == null
