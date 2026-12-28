@@ -254,6 +254,9 @@ class SkeletonPreviewView @JvmOverloads constructor(
             }
         }
 
+        // Root drives the complete mannequin; child tracks are then layered
+        // from torso to extremities so the pose remains hierarchically coherent.
+        rotate(points.keys.filter { it != "pelvis" }, "pelvis", angles("root", "pelvis", "hips"))
         rotate(
             listOf("chest", "neck", "head", "left_shoulder", "left_elbow", "left_wrist",
                 "right_shoulder", "right_elbow", "right_wrist"),
@@ -272,10 +275,12 @@ class SkeletonPreviewView @JvmOverloads constructor(
             angles("leftthigh", "left_thigh", "lthigh"))
         rotate(listOf("left_ankle", "left_toe"), "left_knee",
             angles("leftcalf", "left_calf", "lcalf"))
+        rotate(listOf("left_toe"), "left_ankle", angles("leftfoot", "left_foot", "lfoot"))
         rotate(listOf("right_knee", "right_ankle", "right_toe"), "right_hip",
             angles("rightthigh", "right_thigh", "rthigh"))
         rotate(listOf("right_ankle", "right_toe"), "right_knee",
             angles("rightcalf", "right_calf", "rcalf"))
+        rotate(listOf("right_toe"), "right_ankle", angles("rightfoot", "right_foot", "rfoot"))
 
         val ox = (rootTranslation[0] * 0.12f).coerceIn(-1.5f, 1.5f)
         val oz = (rootTranslation[1] * 0.12f).coerceIn(-1.5f, 1.5f)
