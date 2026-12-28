@@ -525,10 +525,11 @@ class MainActivity : Activity() {
                 }
                 current.keyframes.removeAll { it.bone == boneName && it.frame == frame }
                 current.keyframes += DraftKeyframe(boneName, frame, x, y, z, posX, posY, posZ)
-                if (selectedPose != null && selectedPose.bone != boneName &&
-                    current.keyframes.none { it.bone == selectedPose.bone }
+                val previousSelectedPose = selectedPose
+                if (previousSelectedPose != null && previousSelectedPose.bone != boneName &&
+                    current.keyframes.none { it.bone == previousSelectedPose.bone }
                 ) {
-                    current.translationBones.remove(selectedPose.bone)
+                    current.translationBones.remove(previousSelectedPose.bone)
                 }
                 if (translationCheck.isChecked) current.translationBones.add(boneName)
                 else current.translationBones.remove(boneName)
@@ -539,7 +540,8 @@ class MainActivity : Activity() {
                 toast("Pose keyframe disimpan.")
             }
         }, lp(bottom = 7))
-        if (selectedPose != null) {
+        val selectedPoseForDuplication = selectedPose
+        if (selectedPoseForDuplication != null) {
             card.addView(actionButton("DUPLIKASI KEYFRAME KE FRAME", 0xFF2A3948.toInt()) {
                 val targetFrame = parseTimelineFrameInput(
                     frameInput.text.toString(),
@@ -551,7 +553,7 @@ class MainActivity : Activity() {
                     try {
                         val duplicated = duplicateKeyframeToFrame(
                             current.keyframes,
-                            selectedPose,
+                            selectedPoseForDuplication,
                             targetFrame,
                             current.frameCount
                         )
@@ -580,7 +582,7 @@ class MainActivity : Activity() {
                     try {
                         val duplicatedPose = duplicatePoseToFrame(
                             current.keyframes,
-                            selectedPose.frame,
+                            selectedPoseForDuplication.frame,
                             targetFrame,
                             current.frameCount
                         )
@@ -594,7 +596,7 @@ class MainActivity : Activity() {
                         )
                         selectedTimelineFrame = targetFrame
                         editingKeyframe = duplicatedPose.firstOrNull {
-                            it.bone == selectedPose.bone
+                            it.bone == selectedPoseForDuplication.bone
                         }
                         render()
                         toast("${duplicatedPose.size} keyframe pose disalin ke frame $targetFrame.")
