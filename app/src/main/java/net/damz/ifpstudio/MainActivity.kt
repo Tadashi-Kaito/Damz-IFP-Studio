@@ -249,8 +249,10 @@ class MainActivity : Activity() {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     selectedTimelineFrame = progress
                     frameReadout.text = "TIMELINE  •  FRAME $progress / ${current.frameCount - 1}"
-                    updateSkeletonPreview(current, progress)
-                    if (fromUser) frameInput.setText(progress.toString())
+                    if (fromUser) {
+                        updateSkeletonPreview(current, progress)
+                        frameInput.setText(progress.toString())
+                    }
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {
                     stopPreviewPlayback()
