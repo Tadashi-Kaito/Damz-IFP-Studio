@@ -312,10 +312,9 @@ class IfpParserTest {
 
     @Test
     fun parserRejectsFilesExceedingGlobalKeyframeLimit() {
-        val oversized = buildAnp3(
-            frameType = 3,
-            compressedFrames = List(250001) { CompressedFrame() }
-        )
+        // Keep each track under its individual limit while exceeding the
+        // package-wide limit across several tracks.
+        val oversized = buildAnp3WithCompressedTrackCounts(listOf(90000, 90000, 90000))
 
         val report = IfpParser.inspect(oversized)
 
@@ -331,6 +330,39 @@ class IfpParserTest {
             assertNotNull("Report missing for input size $size", report)
             assertNotNull("Warning missing for input size $size", report.warning)
         }
+    }
+
+    private fun buildAnp3WithCompressedTrackCounts(frameCounts: List<Int>): ByteArray {
+        val output = ByteArrayOutputStream()
+        val totalFrameBytes = frameCounts.sum() * 10
+
+        output.write("ANP3".toByteArray(Charsets.US_ASCII))
+        output.writeU32(0)
+        output.writeFixedString("ped", 24)
+        output.writeU32(1)
+
+        output.writeFixedString("many_tracks", 24)
+        output.writeU32(frameCounts.size)
+        output.writeU32(totalFrameBytes)
+        output.writeU32(1)
+
+        frameCounts.forEachIndexed { index, frameCount ->
+            output.writeFixedString("Bone$index", 24)
+            output.writeU32(3)
+            output.writeU32(frameCount)
+            output.writeU32(index)
+            repeat(frameCount) {
+                output.writeI16(0)
+                output.writeI16(0)
+                output.writeI16(0)
+                output.writeI16(4096)
+                output.writeI16(60)
+            }
+        }
+
+        val result = output.toByteArray()
+        ByteBuffer.wrap(result).order(ByteOrder.LITTLE_ENDIAN).putInt(4, result.size - 8)
+        return result
     }
 
     private data class CompressedFrame(
