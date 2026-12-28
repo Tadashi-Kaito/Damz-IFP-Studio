@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private var loadedName: String = ""
     private var loadedReport: IfpReport? = null
     private var draft: AnimationDraft? = null
+    private val draftHistory = DraftHistory(maxEntries = 25)
     private var pendingProjectJson: String? = null
     private var pendingIfpBytes: ByteArray? = null
     private var editingKeyframe: DraftKeyframe? = null
@@ -403,6 +404,8 @@ class MainActivity : Activity() {
             ) {
                 toast("Batas project adalah $MAX_DRAFT_KEYFRAMES keyframe.")
             } else {
+                // Save the previous editable state so this add/update can be undone.
+                draftHistory.record(current.keyframes, current.translationBones)
                 // One pose per bone per frame: update the selected pose or upsert by name/frame.
                 selectedPose?.let { oldPose ->
                     current.keyframes.removeAll { it.bone == oldPose.bone && it.frame == oldPose.frame }
@@ -458,7 +461,41 @@ class MainActivity : Activity() {
             },
             LinearLayout.LayoutParams(dp(76), dp(48))
         )
-        card.addView(keyframeSearchRow, lp(bottom = 12))
+        card.addView(keyframeSearchRow, lp(bottom = 8))
+
+        val historyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val undoButton = actionButton("↶ UNDO", 0xFF2A3948.toInt()) {
+            val restored = draftHistory.undo(current.keyframes, current.translationBones)
+            if (restored == null) {
+                toast("Tidak ada perubahan untuk dibatalkan.")
+            } else {
+                restoreDraftSnapshot(current, restored)
+                toast("Perubahan dibatalkan.")
+            }
+        }
+        undoButton.isEnabled = draftHistory.canUndo
+        historyRow.addView(
+            undoButton,
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(6) }
+        )
+        val redoButton = actionButton("↷ REDO", 0xFF2A3948.toInt()) {
+            val restored = draftHistory.redo(current.keyframes, current.translationBones)
+            if (restored == null) {
+                toast("Tidak ada perubahan untuk diulang.")
+            } else {
+                restoreDraftSnapshot(current, restored)
+                toast("Perubahan diulang.")
+            }
+        }
+        redoButton.isEnabled = draftHistory.canRedo
+        historyRow.addView(
+            redoButton,
+            LinearLayout.LayoutParams(0, dp(44), 1f)
+        )
+        card.addView(historyRow, lp(bottom = 12))
 
         val matchingKeyframes = filterKeyframes(current.keyframes, keyframeSearchQuery)
         val keyframeCountLabel = if (keyframeSearchQuery.isBlank()) {
@@ -491,6 +528,7 @@ class MainActivity : Activity() {
                 }
                 row.addView(edit, LinearLayout.LayoutParams(dp(70), dp(42)).apply { rightMargin = dp(5) })
                 val remove = actionButton("HAPUS", 0xFF54323A.toInt()) {
+                    draftHistory.record(current.keyframes, current.translationBones)
                     current.keyframes.remove(key)
                     if (current.keyframes.none { it.bone == key.bone }) {
                         current.translationBones.remove(key.bone)
@@ -525,6 +563,7 @@ class MainActivity : Activity() {
         card.addView(actionButton("EXPORT ANP3 IFP (EKSPERIMENTAL)", ACCENT) { exportDraftIfp() }, lp(bottom = 7))
         card.addView(actionButton("TUTUP PROJECT", 0xFF54323A.toInt()) {
             draft = null
+            draftHistory.clear()
             keyframeSearchQuery = ""
             visibleKeyframeCount = KEYFRAME_PAGE_SIZE
             editingKeyframe = null
@@ -534,6 +573,16 @@ class MainActivity : Activity() {
             render()
         })
         page.addView(card, lp(top = 14))
+    }
+
+    private fun restoreDraftSnapshot(current: AnimationDraft, snapshot: DraftSnapshot) {
+        current.keyframes.clear()
+        current.keyframes.addAll(snapshot.keyframes)
+        current.translationBones.clear()
+        current.translationBones.addAll(snapshot.translationBones)
+        editingKeyframe = null
+        selectedTimelineFrame = selectedTimelineFrame.coerceIn(0, current.frameCount - 1)
+        render()
     }
 
     private fun selectTimelineFrame(current: AnimationDraft, requestedFrame: Int) {
@@ -653,6 +702,7 @@ class MainActivity : Activity() {
                         project.keyframes.toMutableList(),
                         project.translationBones.toMutableSet()
                     )
+                    draftHistory.clear()
                     keyframeSearchQuery = ""
                     visibleKeyframeCount = KEYFRAME_PAGE_SIZE
                     editingKeyframe = null
@@ -715,6 +765,7 @@ class MainActivity : Activity() {
             val safeFrameCount = (maximumFrame + 1).coerceIn(1, 3000)
             require(maximumFrame < 3000) { "Durasi animasi melebihi batas editor 3000 frame." }
             draft = AnimationDraft(animation.name.take(24), 60, safeFrameCount, imported, translationBones)
+            draftHistory.clear()
             keyframeSearchQuery = ""
             visibleKeyframeCount = KEYFRAME_PAGE_SIZE
             editingKeyframe = null
@@ -850,6 +901,7 @@ class MainActivity : Activity() {
                     toast("Nama harus 1-24 karakter ASCII, frame 1-3000, dan FPS 1-60.")
                 } else {
                     draft = AnimationDraft(projectName, frameRate, frameCount)
+                    draftHistory.clear()
                     keyframeSearchQuery = ""
                     visibleKeyframeCount = KEYFRAME_PAGE_SIZE
                     editingKeyframe = null
