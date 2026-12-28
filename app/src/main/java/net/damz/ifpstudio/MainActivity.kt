@@ -324,6 +324,29 @@ class MainActivity : Activity() {
             selectTimelineFrame(current, selectedTimelineFrame + 1)
         }
         card.addView(navigationRow, lp(bottom = 8))
+        card.addView(actionButton("HAPUS SEMUA KEYFRAME DI FRAME INI", 0xFF54323A.toInt()) {
+            val frameToClear = selectedTimelineFrame.coerceIn(0, current.frameCount - 1)
+            val keysAtFrame = current.keyframes.filter { it.frame == frameToClear }
+            if (keysAtFrame.isEmpty()) {
+                toast("Tidak ada keyframe pada frame $frameToClear.")
+            } else {
+                AlertDialog.Builder(this)
+                    .setTitle("Hapus pose frame $frameToClear?")
+                    .setMessage("Sebanyak ${keysAtFrame.size} keyframe dari semua bone pada frame ini akan dihapus. Aksi dapat dibatalkan dengan Undo.")
+                    .setNegativeButton("BATAL", null)
+                    .setPositiveButton("HAPUS") { _, _ ->
+                        draftHistory.record(current.keyframes, current.translationBones)
+                        current.keyframes.removeAll { it.frame == frameToClear }
+                        current.translationBones.removeAll { bone ->
+                            current.keyframes.none { it.bone == bone }
+                        }
+                        if (editingKeyframe?.frame == frameToClear) editingKeyframe = null
+                        render()
+                        toast("${keysAtFrame.size} keyframe dihapus dari frame $frameToClear.")
+                    }
+                    .show()
+            }
+        }, lp(bottom = 8))
 
         previewPlaybackButton = actionButton("▶ Putar preview", 0xFF2A3948.toInt()) {
             togglePreviewPlayback(current)
