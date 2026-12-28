@@ -134,6 +134,10 @@ object IfpParser {
                 val boneName = reader.readFixedString(24).ifBlank { "bone_${boneIndex}" }
                 val frameType = reader.readI32()
                 val frameCount = reader.readCount("jumlah keyframe pada '$boneName'", MAX_FRAMES_PER_TRACK)
+                totalKeyframes += frameCount.toLong()
+                if (totalKeyframes > MAX_TOTAL_KEYFRAMES) {
+                    throw ParseFailure("Jumlah total keyframe melewati batas aman ($MAX_TOTAL_KEYFRAMES).")
+                }
                 val boneId = reader.readI32()
 
                 val compressed = frameType == 3 || frameType == 4
