@@ -21,6 +21,7 @@ Android-first animation workspace for GTA San Andreas IFP modding.
 - Save and reopen `.ifpstudio.json` projects (version 1 and 2).
 - Export a new experimental ANP3 IFP containing compressed rotation-only (type 3) and optional rotation+translation (type 4) tracks.
 - Preview recognized bone rotations on a rotatable reference humanoid rig.
+- Interpolate rotations with shortest-path quaternion SLERP between keyframes while preserving continuous Euler readouts.
 - Copy an imported IFP unchanged.
 - Run parser and writer round-trip tests in GitHub Actions.
 

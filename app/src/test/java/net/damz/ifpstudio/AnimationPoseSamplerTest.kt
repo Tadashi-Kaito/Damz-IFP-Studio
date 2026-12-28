@@ -86,4 +86,33 @@ class AnimationPoseSamplerTest {
         assertEquals(0f, sampled.rootTranslation[1], 0f)
         assertEquals(0f, sampled.rootTranslation[2], 0f)
     }
+
+    @Test
+    fun slerpInterpolatesCombinedAxisRotationOnQuaternionArc() {
+        val sampled = AnimationPoseSampler.sample(
+            listOf(
+                DraftKeyframe("leftupperarm", 0, 90f, 0f, 0f),
+                DraftKeyframe("leftupperarm", 10, 0f, 90f, 0f)
+            ),
+            frame = 5
+        )
+        val rotation = sampled.rotations.getValue("leftupperarm")
+
+        assertEquals(63.4349f, rotation[0], 0.1f)
+        assertEquals(41.8103f, rotation[1], 0.1f)
+        assertEquals(0f, rotation[2], 0.1f)
+    }
+
+    @Test
+    fun slerpTreatsFullTurnEulerDifferenceAsSameOrientation() {
+        val sampled = AnimationPoseSampler.sample(
+            listOf(
+                DraftKeyframe("spine", 0, 0f, 0f, 0f),
+                DraftKeyframe("spine", 10, 0f, 0f, 360f)
+            ),
+            frame = 5
+        )
+
+        assertEquals(0f, sampled.rotations.getValue("spine")[2], 0.001f)
+    }
 }
