@@ -355,7 +355,7 @@ class MainActivity : Activity() {
                 current.frameCount
             )
             if (targetFrame == null) {
-                toast("Masukkan nomor frame tujuan 0-\${current.frameCount - 1}.")
+                toast("Masukkan nomor frame tujuan 0-${current.frameCount - 1}.")
             } else {
                 val movedPose = try {
                     movePoseToFrame(
@@ -372,7 +372,7 @@ class MainActivity : Activity() {
                     AlertDialog.Builder(this)
                         .setTitle("Pindahkan pose frame \$sourceFrame?")
                         .setMessage(
-                            "Sebanyak \${movedPose.size} keyframe dari semua bone akan dipindahkan ke frame \$targetFrame. " +
+                            "Sebanyak ${movedPose.size} keyframe dari semua bone akan dipindahkan ke frame \$targetFrame. " +
                                 "Frame sumber menjadi kosong. Aksi dapat dibatalkan dengan Undo."
                         )
                         .setNegativeButton("BATAL", null)
@@ -386,7 +386,7 @@ class MainActivity : Activity() {
                             selectedTimelineFrame = targetFrame
                             editingKeyframe = null
                             render()
-                            toast("\${movedPose.size} keyframe dipindahkan ke frame \$targetFrame.")
+                            toast("${movedPose.size} keyframe dipindahkan ke frame \$targetFrame.")
                         }
                         .show()
                 }

@@ -30,7 +30,7 @@ internal fun movePoseToFrame(
         keyframes.any { it.bone == source.bone && it.frame == targetFrame }
     }
     require(collisions.isEmpty()) {
-        "Frame tujuan sudah berisi keyframe untuk: \${collisions.joinToString { it.bone }}."
+        "Frame tujuan sudah berisi keyframe untuk: ${collisions.joinToString { it.bone }}."
     }
 
     return sourcePose.map { it.copy(frame = targetFrame) }
