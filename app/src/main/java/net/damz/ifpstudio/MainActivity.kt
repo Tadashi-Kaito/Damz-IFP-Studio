@@ -340,7 +340,25 @@ class MainActivity : Activity() {
         rotationRow.addView(rx, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
         rotationRow.addView(ry, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
         rotationRow.addView(rz, LinearLayout.LayoutParams(0, dp(48), 1f))
-        card.addView(rotationRow, lp(bottom = 10))
+        card.addView(rotationRow, lp(bottom = 5))
+        card.addView(actionButton("SALIN ROTASI DARI PREVIEW", 0xFF2A3948.toInt()) {
+            val boneName = boneNameInput.text.toString().trim()
+            val targetFrame = parseTimelineFrameInput(
+                frameInput.text.toString(),
+                current.frameCount
+            ) ?: selectedTimelineFrame
+            val sampled = (previewPoseSampler ?: AnimationPoseSampler(current.keyframes))
+                .sample(targetFrame)
+            val rotation = findSampledBoneRotation(sampled.rotations, boneName)
+            if (rotation == null) {
+                toast("Belum ada rotasi preview untuk bone '$boneName'.")
+            } else {
+                rx.setText(rotation[0].toString())
+                ry.setText(rotation[1].toString())
+                rz.setText(rotation[2].toString())
+                toast("Rotasi interpolasi frame $targetFrame disalin.")
+            }
+        }, lp(bottom = 10))
 
         val translationCheck = CheckBox(this).apply {
             text = "Simpan translasi untuk track ini (ANP3 frame type 4)"
