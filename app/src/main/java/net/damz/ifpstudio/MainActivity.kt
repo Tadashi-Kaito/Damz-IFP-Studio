@@ -227,6 +227,10 @@ class MainActivity : Activity() {
         card.addView(text("Mannequin humanoid 3D bawaan. Ketuk bagian tubuh untuk memilih bone, cubit untuk zoom, dan aktifkan Mode Edit Bone untuk mengubah rotasi dengan drag.", 11, MUTED), lp(bottom = 14))
 
         var selectedPose = editingKeyframe?.takeIf { current.keyframes.contains(it) }
+        if (selectedPose != null) {
+            selectedPreviewBone = selectedPose.bone
+            preview.setSelectedBone(selectedPreviewBone)
+        }
         card.addView(text(
             if (selectedPose == null) "Tambah keyframe rotasi bone" else "Edit keyframe terpilih",
             14, TEXT, true
