@@ -348,6 +348,51 @@ class MainActivity : Activity() {
             }
         }, lp(bottom = 8))
 
+        card.addView(actionButton("PINDAHKAN SELURUH POSE KE FRAME", 0xFF3B4654.toInt()) {
+            val sourceFrame = selectedTimelineFrame.coerceIn(0, current.frameCount - 1)
+            val targetFrame = parseTimelineFrameInput(
+                frameInput.text.toString(),
+                current.frameCount
+            )
+            if (targetFrame == null) {
+                toast("Masukkan nomor frame tujuan 0-\${current.frameCount - 1}.")
+            } else {
+                val movedPose = try {
+                    movePoseToFrame(
+                        current.keyframes,
+                        sourceFrame,
+                        targetFrame,
+                        current.frameCount
+                    )
+                } catch (error: IllegalArgumentException) {
+                    toast(error.message ?: "Pose tidak dapat dipindahkan.")
+                    null
+                }
+                if (movedPose != null) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Pindahkan pose frame \$sourceFrame?")
+                        .setMessage(
+                            "Sebanyak \${movedPose.size} keyframe dari semua bone akan dipindahkan ke frame \$targetFrame. " +
+                                "Frame sumber menjadi kosong. Aksi dapat dibatalkan dengan Undo."
+                        )
+                        .setNegativeButton("BATAL", null)
+                        .setPositiveButton("PINDAHKAN") { _, _ ->
+                            draftHistory.record(current.keyframes, current.translationBones)
+                            current.keyframes.removeAll { it.frame == sourceFrame }
+                            current.keyframes.addAll(movedPose)
+                            current.keyframes.sortWith(
+                                compareBy<DraftKeyframe> { it.bone }.thenBy { it.frame }
+                            )
+                            selectedTimelineFrame = targetFrame
+                            editingKeyframe = null
+                            render()
+                            toast("\${movedPose.size} keyframe dipindahkan ke frame \$targetFrame.")
+                        }
+                        .show()
+                }
+            }
+        }, lp(bottom = 8))
+
         previewPlaybackButton = actionButton("▶ Putar preview", 0xFF2A3948.toInt()) {
             togglePreviewPlayback(current)
         }
