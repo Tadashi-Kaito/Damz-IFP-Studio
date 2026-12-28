@@ -56,6 +56,10 @@ object Anp3Writer {
         val validTracks = tracks.filter { it.keyframes.isNotEmpty() }
         require(validTracks.isNotEmpty()) { "Tambahkan minimal satu keyframe sebelum export." }
         require(validTracks.size <= 4096) { "Terlalu banyak bone track untuk satu animasi." }
+        val validatedBoneNames = validTracks.map { validateFixedName(it.name, "nama bone") }
+        require(validatedBoneNames.distinct().size == validatedBoneNames.size) {
+            "Nama bone track tidak boleh duplikat dalam satu animasi."
+        }
         val totalKeyframes = validTracks.sumOf { it.keyframes.size.toLong() }
         require(totalKeyframes <= MAX_TOTAL_KEYFRAMES) {
             "Total keyframe melewati batas export ($MAX_TOTAL_KEYFRAMES)."

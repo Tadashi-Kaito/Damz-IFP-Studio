@@ -231,6 +231,26 @@ class IfpParserTest {
     }
 
     @Test
+    fun writerRejectsDuplicateBoneTrackNames() {
+        var failed = false
+        try {
+            Anp3Writer.encode(
+                blockName = "damz",
+                animationName = "duplicate_bones",
+                fps = 30,
+                frameCount = 10,
+                tracks = listOf(
+                    DraftBoneTrack("Root", listOf(DraftPose(0, 0f, 0f, 0f))),
+                    DraftBoneTrack("Root", listOf(DraftPose(1, 0f, 0f, 90f)))
+                )
+            )
+        } catch (error: IllegalArgumentException) {
+            failed = error.message?.contains("Nama bone track tidak boleh duplikat") == true
+        }
+        assertTrue("Writer must reject duplicate bone track names", failed)
+    }
+
+    @Test
     fun writerRejectsDuplicateKeyframeFrames() {
         var failed = false
         try {
