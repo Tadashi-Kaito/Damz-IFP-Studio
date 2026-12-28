@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private var editingKeyframe: DraftKeyframe? = null
     private var selectedTimelineFrame: Int = 0
     private var skeletonPreview: SkeletonPreviewView? = null
+    private var previewPoseSampler: AnimationPoseSampler? = null
     private var previewPlaybackAnimator: ValueAnimator? = null
     private var previewPlaybackButton: Button? = null
     private var previewTimeline: SeekBar? = null
@@ -80,6 +81,7 @@ class MainActivity : Activity() {
 
     private fun render() {
         stopPreviewPlayback()
+        previewPoseSampler = null
         previewPlaybackButton = null
         previewTimeline = null
         previewFrameReadout = null
@@ -197,6 +199,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderDraft(current: AnimationDraft) {
+        previewPoseSampler = AnimationPoseSampler(current.keyframes)
         val card = panel()
         card.addView(text("ANIMATION DRAFT", 11, ACCENT, true), lp(bottom = 7))
         card.addView(text(current.name, 19, TEXT, true), lp(bottom = 3))
@@ -386,6 +389,7 @@ class MainActivity : Activity() {
             editingKeyframe = null
             selectedTimelineFrame = 0
             skeletonPreview = null
+            previewPoseSampler = null
             render()
         })
         page.addView(card, lp(top = 14))
@@ -439,7 +443,10 @@ class MainActivity : Activity() {
     }
 
     private fun updateSkeletonPreview(current: AnimationDraft, frame: Int) {
-        val sampled = AnimationPoseSampler.sample(current.keyframes, frame)
+        val sampler = previewPoseSampler ?: AnimationPoseSampler(current.keyframes).also {
+            previewPoseSampler = it
+        }
+        val sampled = sampler.sample(frame)
         skeletonPreview?.setBonePose(sampled.rotations, sampled.rootTranslation)
     }
 

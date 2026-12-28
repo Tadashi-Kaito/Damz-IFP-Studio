@@ -49,6 +49,35 @@ class AnimationPoseSamplerTest {
     }
 
     @Test
+    fun samplerPrecomputesSnapshotAndIsReusableAcrossFrames() {
+        val mutableKeys = mutableListOf(
+            DraftKeyframe("Root", 10, 0f, 0f, 0f, 10f, 0f, 0f),
+            DraftKeyframe("Root", 0, 0f, 0f, 0f, 0f, 0f, 0f)
+        )
+        val sampler = AnimationPoseSampler(mutableKeys)
+        mutableKeys.clear()
+
+        val first = sampler.sample(5)
+        val second = sampler.sample(8)
+
+        assertEquals(5f, first.rootTranslation[0], 0.0001f)
+        assertEquals(8f, second.rootTranslation[0], 0.0001f)
+    }
+
+    @Test
+    fun prefersRootAliasBeforePelvisAndHipsForRootMotion() {
+        val sampled = AnimationPoseSampler.sample(
+            listOf(
+                DraftKeyframe("Hips", 0, 0f, 0f, 0f, 30f, 0f, 0f),
+                DraftKeyframe("Pelvis", 0, 0f, 0f, 0f, 20f, 0f, 0f),
+                DraftKeyframe("Root", 0, 0f, 0f, 0f, 10f, 0f, 0f)
+            ),
+            frame = 0
+        )
+        assertEquals(10f, sampled.rootTranslation[0], 0.0001f)
+    }
+
+    @Test
     fun emptyDraftProducesNeutralPose() {
         val sampled = AnimationPoseSampler.sample(emptyList(), frame = 0)
 
