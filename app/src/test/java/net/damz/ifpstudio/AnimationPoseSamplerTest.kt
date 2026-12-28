@@ -100,7 +100,7 @@ class AnimationPoseSamplerTest {
 
         assertEquals(63.4349f, rotation[0], 0.1f)
         assertEquals(41.8103f, rotation[1], 0.1f)
-        assertEquals(0f, rotation[2], 0.1f)
+        assertEquals(26.5651f, rotation[2], 0.1f)
     }
 
     @Test
