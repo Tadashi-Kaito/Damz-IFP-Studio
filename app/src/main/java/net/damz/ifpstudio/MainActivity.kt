@@ -407,10 +407,19 @@ class MainActivity : Activity() {
             return
         }
 
+        val playbackRange = calculatePreviewPlaybackRange(
+            frameCount = current.frameCount,
+            fps = current.fps,
+            selectedFrame = selectedTimelineFrame
+        ) ?: run {
+            toast("Rentang playback tidak valid.")
+            return
+        }
+
         stopPreviewPlayback()
-        val lastFrame = current.frameCount - 1
-        val animator = ValueAnimator.ofInt(0, lastFrame).apply {
-            duration = ((current.frameCount.toLong() * 1000L) / current.fps).coerceAtLeast(1L)
+        val lastFrame = playbackRange.endFrame
+        val animator = ValueAnimator.ofInt(playbackRange.startFrame, lastFrame).apply {
+            duration = playbackRange.durationMillis
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.RESTART
             interpolator = LinearInterpolator()
