@@ -131,11 +131,14 @@ class SkeletonPreviewView @JvmOverloads constructor(
     private var surfaceHeight = 1
 
     @Volatile private var poseMap: Map<String, FloatArray> = emptyMap()
+    @Volatile private var boneTranslationMap: Map<String, FloatArray> = emptyMap()
     @Volatile private var rootTranslation = FloatArray(3)
     @Volatile private var selectedBone = "Root"
     @Volatile private var poseEditMode = false
+    @Volatile private var poseTranslateMode = false
     @Volatile var onBoneSelected: ((String) -> Unit)? = null
     @Volatile var onBonePoseChanged: ((String, FloatArray) -> Unit)? = null
+    @Volatile var onBoneTranslationChanged: ((String, FloatArray) -> Unit)? = null
 
     private var yaw = -12f
     private var pitch = 5f
@@ -164,8 +167,14 @@ class SkeletonPreviewView @JvmOverloads constructor(
         setBackgroundColor(0xFF141D27.toInt())
     }
 
-    fun setBonePose(poses: Map<String, FloatArray>, rootPosition: FloatArray = FloatArray(3)) {
+    fun setBonePose(
+        poses: Map<String, FloatArray>,
+        rootPosition: FloatArray = FloatArray(3),
+        translations: Map<String, FloatArray> = emptyMap()
+    ) {
         poseMap = poses.mapKeys { normalizeBoneName(it.key) }
+            .mapValues { (_, value) -> FloatArray(3) { i -> value.getOrElse(i) { 0f } } }
+        boneTranslationMap = translations.mapKeys { normalizeBoneName(it.key) }
             .mapValues { (_, value) -> FloatArray(3) { i -> value.getOrElse(i) { 0f } } }
         rootTranslation = FloatArray(3) { i ->
             rootPosition.getOrElse(i) { 0f }.takeIf { it.isFinite() } ?: 0f
@@ -180,6 +189,10 @@ class SkeletonPreviewView @JvmOverloads constructor(
 
     fun setPoseEditMode(enabled: Boolean) {
         poseEditMode = enabled
+    }
+
+    fun setPoseTranslateMode(enabled: Boolean) {
+        poseTranslateMode = enabled
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -281,6 +294,31 @@ class SkeletonPreviewView @JvmOverloads constructor(
         rotate(listOf("right_ankle", "right_toe"), "right_knee",
             angles("rightcalf", "right_calf", "rcalf"))
         rotate(listOf("right_toe"), "right_ankle", angles("rightfoot", "right_foot", "rfoot"))
+
+        // Apply local track translations to the corresponding child chain.
+        // GTA IFP stores XYZ values; the viewport maps Y to depth and Z to up.
+        fun translate(names: List<String>, track: String) {
+            val offset = boneTranslationMap[normalizeBoneName(track)] ?: return
+            val dx = (offset.getOrElse(0) { 0f } * 0.12f).coerceIn(-0.75f, 0.75f)
+            val dz = (offset.getOrElse(1) { 0f } * 0.12f).coerceIn(-0.75f, 0.75f)
+            val dy = (offset.getOrElse(2) { 0f } * 0.12f).coerceIn(-0.75f, 0.75f)
+            names.forEach { name ->
+                val point = points[name] ?: return@forEach
+                points[name] = Point3(point.x + dx, point.y + dy, point.z + dz)
+            }
+        }
+        translate(listOf("chest", "neck", "head", "left_shoulder", "left_elbow", "left_wrist",
+            "right_shoulder", "right_elbow", "right_wrist"), "Spine")
+        translate(listOf("left_elbow", "left_wrist"), "LeftUpperArm")
+        translate(listOf("left_wrist"), "LeftForeArm")
+        translate(listOf("right_elbow", "right_wrist"), "RightUpperArm")
+        translate(listOf("right_wrist"), "RightForeArm")
+        translate(listOf("left_knee", "left_ankle", "left_toe"), "LeftThigh")
+        translate(listOf("left_ankle", "left_toe"), "LeftCalf")
+        translate(listOf("left_toe"), "LeftFoot")
+        translate(listOf("right_knee", "right_ankle", "right_toe"), "RightThigh")
+        translate(listOf("right_ankle", "right_toe"), "RightCalf")
+        translate(listOf("right_toe"), "RightFoot")
 
         val ox = (rootTranslation[0] * 0.12f).coerceIn(-1.5f, 1.5f)
         val oz = (rootTranslation[1] * 0.12f).coerceIn(-1.5f, 1.5f)
@@ -470,13 +508,23 @@ class SkeletonPreviewView @JvmOverloads constructor(
                 if (moved) {
                     if (poseEditMode && selectedBone.isNotBlank()) {
                         val key = normalizeBoneName(selectedBone)
-                        val updated = poseMap.mapValues { (_, value) -> value.copyOf() }.toMutableMap()
-                        val rotation = updated[key] ?: floatArrayOf(0f, 0f, 0f)
-                        rotation[0] = (rotation[0] + dy * 0.65f).coerceIn(-180f, 180f)
-                        rotation[2] = (rotation[2] + dx * 0.65f).coerceIn(-180f, 180f)
-                        updated[key] = rotation
-                        poseMap = updated
-                        onBonePoseChanged?.invoke(selectedBone, rotation.copyOf())
+                        if (poseTranslateMode) {
+                            val updated = boneTranslationMap.mapValues { (_, value) -> value.copyOf() }.toMutableMap()
+                            val translation = updated[key] ?: floatArrayOf(0f, 0f, 0f)
+                            translation[0] = (translation[0] + dx * 0.01f).coerceIn(-20f, 20f)
+                            translation[2] = (translation[2] - dy * 0.01f).coerceIn(-20f, 20f)
+                            updated[key] = translation
+                            boneTranslationMap = updated
+                            onBoneTranslationChanged?.invoke(selectedBone, translation.copyOf())
+                        } else {
+                            val updated = poseMap.mapValues { (_, value) -> value.copyOf() }.toMutableMap()
+                            val rotation = updated[key] ?: floatArrayOf(0f, 0f, 0f)
+                            rotation[0] = (rotation[0] + dy * 0.65f).coerceIn(-180f, 180f)
+                            rotation[2] = (rotation[2] + dx * 0.65f).coerceIn(-180f, 180f)
+                            updated[key] = rotation
+                            poseMap = updated
+                            onBonePoseChanged?.invoke(selectedBone, rotation.copyOf())
+                        }
                     } else {
                         yaw += dx / max(1f, width.toFloat()) * 230f
                         pitch = (pitch + dy / max(1f, height.toFloat()) * 170f).coerceIn(-75f, 75f)
