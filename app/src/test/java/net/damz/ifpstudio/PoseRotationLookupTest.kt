@@ -12,7 +12,7 @@ class PoseRotationLookupTest {
             mapOf("Left_Upper_Arm" to floatArrayOf(10f, 20f, 30f)),
             "leftupperarm"
         )
-        assertArrayEquals(floatArrayOf(10f, 20f, 30f), result)
+        assertArrayEquals(floatArrayOf(10f, 20f, 30f), result, 0.0001f)
     }
 
     @Test
@@ -21,7 +21,7 @@ class PoseRotationLookupTest {
         val result = findSampledBoneRotation(mapOf("Root" to source), "root")
         requireNotNull(result)
         result[0] = 99f
-        assertArrayEquals(floatArrayOf(1f, 2f, 3f), source)
+        assertArrayEquals(floatArrayOf(1f, 2f, 3f), source, 0.0001f)
     }
 
     @Test
