@@ -288,6 +288,32 @@ class IfpParserTest {
     }
 
     @Test
+    fun writerRejectsTotalKeyframesAboveGlobalLimit() {
+        val oversizedTracks = (0 until 7).map { trackIndex ->
+            DraftBoneTrack(
+                name = "Bone$trackIndex",
+                keyframes = (0 until 3000).map { frame ->
+                    DraftPose(frame, 0f, 0f, 0f)
+                }
+            )
+        }
+
+        var failed = false
+        try {
+            Anp3Writer.encode(
+                blockName = "damz",
+                animationName = "too_many_keys",
+                fps = 60,
+                frameCount = 3000,
+                tracks = oversizedTracks
+            )
+        } catch (error: IllegalArgumentException) {
+            failed = error.message?.contains("Total keyframe melewati batas export") == true
+        }
+        assertTrue("Writer must reject more than 20,000 keyframes across tracks", failed)
+    }
+
+    @Test
     fun writerRejectsTranslationOutsideCompressedRange() {
         var failed = false
         try {
