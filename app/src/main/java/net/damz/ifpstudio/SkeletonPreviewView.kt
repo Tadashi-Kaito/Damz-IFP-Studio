@@ -88,9 +88,13 @@ class SkeletonPreviewView @JvmOverloads constructor(
     private var yaw = -0.35f
     private var pitch = 0.12f
     private var bonePose: Map<String, FloatArray> = emptyMap()
+    private var rootTranslation = FloatArray(3)
 
-    fun setBonePose(poses: Map<String, FloatArray>) {
+    fun setBonePose(poses: Map<String, FloatArray>, rootPosition: FloatArray = FloatArray(3)) {
         bonePose = poses.mapKeys { normalizeBoneName(it.key) }
+        rootTranslation = FloatArray(3) { index ->
+            rootPosition.getOrElse(index) { 0f }.takeIf { it.isFinite() } ?: 0f
+        }
         invalidate()
     }
     private var lastX = 0f
@@ -177,7 +181,14 @@ class SkeletonPreviewView @JvmOverloads constructor(
         rotate(listOf("right_ankle", "right_toe"), "right_knee",
             angles("rightcalf", "right_calf", "rcalf"))
 
-        return points
+        // GTA-style translation is X/Y on the ground plane and Z vertical.
+        // The reference rig is deliberately scaled down so root motion remains visible.
+        val offsetX = (rootTranslation[0] * 0.12f).coerceIn(-1.5f, 1.5f)
+        val offsetDepth = (rootTranslation[1] * 0.12f).coerceIn(-1.5f, 1.5f)
+        val offsetY = (rootTranslation[2] * 0.12f).coerceIn(-1.5f, 1.5f)
+        return points.mapValues { (_, point) ->
+            Point3(point.x + offsetX, point.y + offsetY, point.z + offsetDepth)
+        }
     }
 
     private fun rotatePointAround(point: Point3, pivot: Point3, rotation: FloatArray): Point3 {

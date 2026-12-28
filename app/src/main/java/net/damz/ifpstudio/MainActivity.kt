@@ -223,7 +223,7 @@ class MainActivity : Activity() {
                 bottomMargin = dp(14)
             }
         )
-        card.addView(text("Rig humanoid referensi merespons track bone yang dikenali. Model dan hierarki DFF asli belum dimuat, jadi hasil visual bukan preview persis skin GTA SA.", 11, MUTED), lp(bottom = 14))
+        card.addView(text("Rig referensi menampilkan rotasi bone yang dikenali serta translasi root secara sederhana. Model, hierarki, dan skala DFF asli belum dimuat; preview bukan representasi persis skin GTA SA.", 11, MUTED), lp(bottom = 14))
 
         val selectedPose = editingKeyframe?.takeIf { current.keyframes.contains(it) }
         card.addView(text(
@@ -451,6 +451,7 @@ class MainActivity : Activity() {
 
     private fun updateSkeletonPreview(current: AnimationDraft, frame: Int) {
         val pose = mutableMapOf<String, FloatArray>()
+        var rootTranslation = FloatArray(3)
         current.keyframes.groupBy { it.bone }.forEach { (bone, source) ->
             val keys = source.sortedBy { it.frame }
             if (keys.isEmpty()) return@forEach
@@ -459,6 +460,7 @@ class MainActivity : Activity() {
             val amount = if (after.frame == before.frame) 0f
                 else ((frame - before.frame).toFloat() / (after.frame - before.frame).toFloat()).coerceIn(0f, 1f)
 
+            fun interpolate(from: Float, to: Float): Float = from + (to - from) * amount
             fun interpolateAngle(from: Float, to: Float): Float {
                 val shortestDelta = ((to - from + 540f) % 360f) - 180f
                 return from + shortestDelta * amount
@@ -469,8 +471,17 @@ class MainActivity : Activity() {
                 interpolateAngle(before.ry, after.ry),
                 interpolateAngle(before.rz, after.rz)
             )
+
+            val normalizedBone = bone.lowercase().filter { it.isLetterOrDigit() }
+            if (normalizedBone in setOf("root", "pelvis", "hips")) {
+                rootTranslation = floatArrayOf(
+                    interpolate(before.px, after.px),
+                    interpolate(before.py, after.py),
+                    interpolate(before.pz, after.pz)
+                )
+            }
         }
-        skeletonPreview?.setBonePose(pose)
+        skeletonPreview?.setBonePose(pose, rootTranslation)
     }
 
     private fun openIfpPicker() {
