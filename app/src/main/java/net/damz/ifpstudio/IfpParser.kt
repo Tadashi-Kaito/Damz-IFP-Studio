@@ -61,6 +61,7 @@ object IfpParser {
     private const val MAX_ANIMATIONS = 10000
     private const val MAX_BONE_TRACKS = 4096
     private const val MAX_FRAMES_PER_TRACK = 100000
+    private const val MAX_TOTAL_KEYFRAMES = 250000
 
     fun inspect(bytes: ByteArray): IfpReport {
         if (bytes.size < 4) {
@@ -110,6 +111,7 @@ object IfpParser {
 
         val animations = ArrayList<IfpAnimation>(animationCount)
         var totalTracks = 0
+        var totalKeyframes = 0L
         val warnings = mutableListOf<String>()
 
         repeat(animationCount) { animationIndex ->
