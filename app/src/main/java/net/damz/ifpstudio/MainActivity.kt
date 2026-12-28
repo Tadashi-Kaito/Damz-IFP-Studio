@@ -370,9 +370,9 @@ class MainActivity : Activity() {
                 }
                 if (movedPose != null) {
                     AlertDialog.Builder(this)
-                        .setTitle("Pindahkan pose frame \$sourceFrame?")
+                        .setTitle("Pindahkan pose frame $sourceFrame?")
                         .setMessage(
-                            "Sebanyak ${movedPose.size} keyframe dari semua bone akan dipindahkan ke frame \$targetFrame. " +
+                            "Sebanyak ${movedPose.size} keyframe dari semua bone akan dipindahkan ke frame $targetFrame. " +
                                 "Frame sumber menjadi kosong. Aksi dapat dibatalkan dengan Undo."
                         )
                         .setNegativeButton("BATAL", null)
@@ -386,7 +386,7 @@ class MainActivity : Activity() {
                             selectedTimelineFrame = targetFrame
                             editingKeyframe = null
                             render()
-                            toast("${movedPose.size} keyframe dipindahkan ke frame \$targetFrame.")
+                            toast("${movedPose.size} keyframe dipindahkan ke frame $targetFrame.")
                         }
                         .show()
                 }
