@@ -26,8 +26,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
 private data class AnimationDraft(
@@ -64,7 +62,6 @@ class MainActivity : Activity() {
         private const val REQUEST_SAVE_PROJECT = 1003
         private const val REQUEST_EXPORT_DRAFT = 1004
         private const val REQUEST_OPEN_PROJECT = 1005
-        private const val MAX_PROJECT_BYTES = 8 * 1024 * 1024
         private const val MAX_FILE_BYTES = 128 * 1024 * 1024
         private const val MAX_DRAFT_KEYFRAMES = 20000
         private const val KEYFRAME_PAGE_SIZE = 100
@@ -640,74 +637,33 @@ class MainActivity : Activity() {
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        require(total <= MAX_PROJECT_BYTES) { "Project melebihi batas 8 MB." }
+                        require(total <= DraftProjectCodec.MAX_PROJECT_BYTES) {
+                            "Project melebihi batas 8 MB."
+                        }
                         output.write(buffer, 0, count)
                     }
                 } ?: throw IllegalStateException("Project tidak dapat dibuka.")
 
-                val json = JSONObject(output.toString(Charsets.UTF_8.name()))
-                require(json.optString("format") == "DamzIFPStudioProject") {
-                    "File bukan project Damz IFP Studio."
-                }
-                val projectVersion = json.optInt("version", -1)
-                require(projectVersion in 1..2) { "Versi project tidak didukung." }
-
-                val name = json.getString("name").trim()
-                val fps = json.getInt("fps")
-                val frameCount = json.getInt("frameCount")
-                require(name.isNotEmpty() && name.length <= 24 && name.all { it.code in 32..126 }) {
-                    "Nama animasi harus 1-24 karakter ASCII."
-                }
-                require(fps in 1..60) { "FPS project harus 1-60." }
-                require(frameCount in 1..3000) { "Durasi project harus 1-3000 frame." }
-
-                val sourceKeys = json.getJSONArray("keyframes")
-                require(sourceKeys.length() <= MAX_DRAFT_KEYFRAMES) {
-                    "Project memiliki terlalu banyak keyframe (maks. $MAX_DRAFT_KEYFRAMES)."
-                }
-                val loadedKeys = mutableListOf<DraftKeyframe>()
-                val uniqueFrames = mutableSetOf<Pair<String, Int>>()
-                for (index in 0 until sourceKeys.length()) {
-                    val item = sourceKeys.getJSONObject(index)
-                    val bone = item.getString("bone").trim()
-                    val frame = item.getInt("frame")
-                    val rx = item.getDouble("rotationX").toFloat()
-                    val ry = item.getDouble("rotationY").toFloat()
-                    val rz = item.getDouble("rotationZ").toFloat()
-                    val px = item.optDouble("positionX", 0.0).toFloat()
-                    val py = item.optDouble("positionY", 0.0).toFloat()
-                    val pz = item.optDouble("positionZ", 0.0).toFloat()
-                    require(bone.isNotEmpty() && bone.length <= 24 && bone.all { it.code in 32..126 }) {
-                        "Nama bone pada keyframe $index tidak valid."
-                    }
-                    require(frame in 0 until frameCount) { "Frame $frame berada di luar durasi project." }
-                    require(uniqueFrames.add(bone to frame)) {
-                        "Project memiliki keyframe ganda untuk bone '$bone' pada frame $frame."
-                    }
-                    require(rx.isFinite() && ry.isFinite() && rz.isFinite()) { "Rotasi pada keyframe $index tidak valid." }
-                    require(px.isFinite() && py.isFinite() && pz.isFinite()) { "Translasi pada keyframe $index tidak valid." }
-                    loadedKeys += DraftKeyframe(bone, frame, rx, ry, rz, px, py, pz)
-                }
-                val translationBonesArray = json.optJSONArray("translationBones") ?: JSONArray()
-                val translationBones = mutableSetOf<String>()
-                for (index in 0 until translationBonesArray.length()) {
-                    val bone = translationBonesArray.getString(index).trim()
-                    require(bone.isNotEmpty() && bone.length <= 24 && bone.all { it.code in 32..126 }) {
-                        "Nama bone translasi pada project tidak valid."
-                    }
-                    translationBones += bone
-                }
-                require(translationBones.all { name -> loadedKeys.any { it.bone == name } }) {
-                    "Project menandai translasi pada bone yang tidak memiliki keyframe."
-                }
-
+                val project = DraftProjectCodec.decode(output.toString(Charsets.UTF_8.name()))
                 runOnUiThread {
-                    draft = AnimationDraft(name, fps, frameCount, loadedKeys, translationBones)
+                    draft = AnimationDraft(
+                        project.name,
+                        project.fps,
+                        project.frameCount,
+                        project.keyframes.toMutableList(),
+                        project.translationBones.toMutableSet()
+                    )
+                    keyframeSearchQuery = ""
+                    visibleKeyframeCount = KEYFRAME_PAGE_SIZE
+                    editingKeyframe = null
+                    selectedTimelineFrame = 0
                     render()
-                    toast("Project berhasil dibuka: $name")
+                    toast("Project berhasil dibuka: ${project.name}")
                 }
             } catch (error: Exception) {
-                runOnUiThread { toast("Gagal membuka project: ${error.message ?: "format tidak valid"}") }
+                runOnUiThread {
+                    toast("Gagal membuka project: ${error.message ?: "format tidak valid"}")
+                }
             }
         }.start()
     }
@@ -803,31 +759,15 @@ class MainActivity : Activity() {
 
     private fun saveDraft() {
         val current = draft ?: return
-        val keyframes = JSONArray()
-        val translationBones = JSONArray()
-        current.translationBones.sorted().forEach { translationBones.put(it) }
-        current.keyframes.forEach { key ->
-            keyframes.put(
-                JSONObject()
-                    .put("bone", key.bone)
-                    .put("frame", key.frame)
-                    .put("rotationX", key.rx.toDouble())
-                    .put("rotationY", key.ry.toDouble())
-                    .put("rotationZ", key.rz.toDouble())
-                    .put("positionX", key.px.toDouble())
-                    .put("positionY", key.py.toDouble())
-                    .put("positionZ", key.pz.toDouble())
+        pendingProjectJson = DraftProjectCodec.encode(
+            AnimationProjectData(
+                name = current.name,
+                fps = current.fps,
+                frameCount = current.frameCount,
+                keyframes = current.keyframes.toList(),
+                translationBones = current.translationBones.toSet()
             )
-        }
-        pendingProjectJson = JSONObject()
-            .put("format", "DamzIFPStudioProject")
-            .put("version", 2)
-            .put("name", current.name)
-            .put("fps", current.fps)
-            .put("frameCount", current.frameCount)
-            .put("keyframes", keyframes)
-            .put("translationBones", translationBones)
-            .toString(2)
+        )
 
         val safeName = current.name.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "animation" }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
