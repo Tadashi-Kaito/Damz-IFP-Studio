@@ -1,5 +1,6 @@
 package net.damz.ifpstudio
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -10,6 +11,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -58,6 +60,11 @@ class MainActivity : Activity() {
     private var editingKeyframe: DraftKeyframe? = null
     private var selectedTimelineFrame: Int = 0
     private var skeletonPreview: SkeletonPreviewView? = null
+    private var previewPlaybackAnimator: ValueAnimator? = null
+    private var previewPlaybackButton: Button? = null
+    private var previewTimeline: SeekBar? = null
+    private var previewFrameReadout: TextView? = null
+    private var previewFrameInput: EditText? = null
 
     companion object {
         private const val REQUEST_OPEN_IFP = 1001
@@ -83,6 +90,11 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        stopPreviewPlayback()
+        previewPlaybackButton = null
+        previewTimeline = null
+        previewFrameReadout = null
+        previewFrameInput = null
         val scroll = ScrollView(this).apply {
             setBackgroundColor(BG)
             isFillViewport = true
@@ -231,6 +243,7 @@ class MainActivity : Activity() {
             (selectedPose?.frame ?: selectedTimelineFrame.coerceIn(0, current.frameCount - 1)).toString(),
             InputType.TYPE_CLASS_NUMBER
         )
+        previewFrameInput = frameInput
         card.addView(frameInput, lp(bottom = 5))
         val frameReadout = text(
             "TIMELINE  •  FRAME ${frameInput.text} / ${current.frameCount - 1}",
@@ -247,11 +260,19 @@ class MainActivity : Activity() {
                     updateSkeletonPreview(current, progress)
                     if (fromUser) frameInput.setText(progress.toString())
                 }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                    stopPreviewPlayback()
+                }
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }
+        previewTimeline = timeline
+        previewFrameReadout = frameReadout
         card.addView(timeline, lp(bottom = 8))
+        previewPlaybackButton = actionButton("▶ Putar preview", 0xFF2A3948.toInt()) {
+            togglePreviewPlayback(current)
+        }
+        card.addView(previewPlaybackButton, lp(bottom = 10))
 
         val rotationRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -379,6 +400,53 @@ class MainActivity : Activity() {
             render()
         })
         page.addView(card, lp(top = 14))
+    }
+
+    private fun togglePreviewPlayback(current: AnimationDraft) {
+        if (previewPlaybackAnimator?.isRunning == true) {
+            stopPreviewPlayback()
+            return
+        }
+        if (current.frameCount < 2 || current.keyframes.isEmpty()) {
+            toast("Tambahkan minimal dua frame dan satu keyframe untuk memutar preview.")
+            return
+        }
+
+        stopPreviewPlayback()
+        val lastFrame = current.frameCount - 1
+        val animator = ValueAnimator.ofInt(0, lastFrame).apply {
+            duration = ((current.frameCount.toLong() * 1000L) / current.fps).coerceAtLeast(1L)
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+            interpolator = LinearInterpolator()
+            addUpdateListener { running ->
+                val frame = (running.animatedValue as? Int)?.coerceIn(0, lastFrame) ?: 0
+                selectedTimelineFrame = frame
+                previewTimeline?.let { seekBar ->
+                    if (seekBar.progress != frame) seekBar.progress = frame
+                }
+                previewFrameReadout?.text = "TIMELINE  •  FRAME $frame / $lastFrame"
+                updateSkeletonPreview(current, frame)
+            }
+        }
+        previewPlaybackAnimator = animator
+        previewPlaybackButton?.text = "■ Hentikan preview"
+        animator.start()
+    }
+
+    private fun stopPreviewPlayback() {
+        previewPlaybackAnimator?.cancel()
+        previewPlaybackAnimator = null
+        previewPlaybackButton?.text = "▶ Putar preview"
+        previewFrameInput?.let { input ->
+            val frameText = selectedTimelineFrame.toString()
+            if (input.text.toString() != frameText) input.setText(frameText)
+        }
+    }
+
+    override fun onPause() {
+        stopPreviewPlayback()
+        super.onPause()
     }
 
     private fun updateSkeletonPreview(current: AnimationDraft, frame: Int) {
