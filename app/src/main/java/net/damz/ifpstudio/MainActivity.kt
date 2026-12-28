@@ -441,8 +441,8 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 val details = text(
-                    "F${key.frame}  ${key.bone}\\nR: ${key.rx}, ${key.ry}, ${key.rz}" +
-                        if (current.translationBones.contains(key.bone)) "\\nP: ${key.px}, ${key.py}, ${key.pz}" else "",
+                    "F${key.frame}  ${key.bone}\nR: ${key.rx}, ${key.ry}, ${key.rz}" +
+                        if (current.translationBones.contains(key.bone)) "\nP: ${key.px}, ${key.py}, ${key.pz}" else "",
                     12, TEXT
                 )
                 row.addView(details, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
