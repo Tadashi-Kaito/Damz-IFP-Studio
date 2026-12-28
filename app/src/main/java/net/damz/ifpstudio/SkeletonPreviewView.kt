@@ -365,8 +365,8 @@ class SkeletonPreviewView @JvmOverloads constructor(
             for (slice in 0 until slices) {
                 val first = (stack * (slices + 1) + slice).toShort()
                 val second = (first.toInt() + slices + 1).toShort()
-                indices.add(first); indices.add(second); indices.add((first.toInt() + 1).toShort())
-                indices.add(second); indices.add((second.toInt() + 1).toShort()); indices.add((first.toInt() + 1).toShort())
+                indices.add(first); indices.add((first.toInt() + 1).toShort()); indices.add(second)
+                indices.add((first.toInt() + 1).toShort()); indices.add((second.toInt() + 1).toShort()); indices.add(second)
             }
         }
         spherePositions = floatBuffer(positions.toFloatArray())
