@@ -84,6 +84,7 @@ class MainActivity : Activity() {
 
     private fun render() {
         stopPreviewPlayback()
+        skeletonPreview = null
         previewPoseSampler = null
         previewPlaybackButton = null
         previewTimeline = null
@@ -129,7 +130,7 @@ class MainActivity : Activity() {
 
         page.addView(text("DAMZ / MODDING TOOLS", 12, ACCENT, true), lp(bottom = 5))
         page.addView(text("IFP STUDIO", 29, TEXT, true), lp(bottom = 2))
-        page.addView(text("Android • GTA San Andreas • v0.3.0-alpha03", 13, MUTED), lp(bottom = 18))
+        page.addView(text("Android • GTA San Andreas • v0.3.0-alpha04", 13, MUTED), lp(bottom = 18))
 
         val intro = panel()
         intro.addView(text("Animation workshop", 18, TEXT, true), lp(bottom = 7))
