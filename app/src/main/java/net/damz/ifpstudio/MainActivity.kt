@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private var loadedName: String = ""
     private var loadedReport: IfpReport? = null
     private var draft: AnimationDraft? = null
+    private var showSceneEditor: Boolean = false
     private val draftHistory = DraftHistory(maxEntries = 25)
     private var pendingProjectJson: String? = null
     private var pendingIfpBytes: ByteArray? = null
@@ -100,6 +101,32 @@ class MainActivity : Activity() {
         scroll.addView(page)
         setContentView(scroll)
 
+        if (showSceneEditor && draft != null) {
+            page.setPadding(dp(8), dp(8), dp(8), dp(18))
+            val toolbar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            toolbar.addView(
+                text("SCENE EDITOR", 17, ACCENT, true),
+                LinearLayout.LayoutParams(0, dp(48), 1f)
+            )
+            toolbar.addView(
+                actionButton("WORKSHOP", 0xFF2A3948.toInt()) {
+                    showSceneEditor = false
+                    render()
+                },
+                LinearLayout.LayoutParams(dp(112), dp(44))
+            )
+            page.addView(toolbar, lp(bottom = 5))
+            page.addView(
+                text("${draft!!.name}  •  ${draft!!.frameCount} frames  •  ${draft!!.fps} FPS", 12, MUTED),
+                lp(bottom = 8)
+            )
+            renderDraft(draft!!)
+            return
+        }
+
         page.addView(text("DAMZ / MODDING TOOLS", 12, ACCENT, true), lp(bottom = 5))
         page.addView(text("IFP STUDIO", 29, TEXT, true), lp(bottom = 2))
         page.addView(text("Android • GTA San Andreas • v0.3.0-alpha03", 13, MUTED), lp(bottom = 18))
@@ -117,12 +144,27 @@ class MainActivity : Activity() {
         page.addView(actionButton("BUAT PROJECT ANIMASI", 0xFF2A3948.toInt()) { showNewProjectDialog() }, lp(bottom = 8))
 
         if (loadedReport != null) renderImportedFile(loadedReport!!)
-        if (draft != null) renderDraft(draft!!)
+        if (draft != null) {
+            page.addView(actionButton("LANJUTKAN EDIT SCENE: ${draft!!.name}", ACCENT) {
+                showSceneEditor = true
+                render()
+            }, lp(top = 14))
+        }
 
         page.addView(text(
             "Catatan alpha: file IFP sumber dapat disalin tanpa perubahan. Draft dapat diekspor sebagai ANP3 terkompresi dengan rotasi dan translasi per-track; uji di GTA SA Android tetap wajib.",
             11, MUTED
         ), lp(top = 18))
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (showSceneEditor) {
+            showSceneEditor = false
+            render()
+        } else {
+            super.onBackPressed()
+        }
     }
 
     private fun renderImportedFile(report: IfpReport) {
@@ -747,6 +789,7 @@ class MainActivity : Activity() {
         card.addView(actionButton("EXPORT ANP3 IFP (EKSPERIMENTAL)", ACCENT) { exportDraftIfp() }, lp(bottom = 7))
         card.addView(actionButton("TUTUP PROJECT", 0xFF54323A.toInt()) {
             draft = null
+            showSceneEditor = false
             draftHistory.clear()
             keyframeSearchQuery = ""
             visibleKeyframeCount = KEYFRAME_PAGE_SIZE
@@ -897,6 +940,7 @@ class MainActivity : Activity() {
                     visibleKeyframeCount = KEYFRAME_PAGE_SIZE
                     editingKeyframe = null
                     selectedTimelineFrame = 0
+                    showSceneEditor = true
                     render()
                     toast("Project berhasil dibuka: ${project.name}")
                 }
@@ -960,6 +1004,7 @@ class MainActivity : Activity() {
             visibleKeyframeCount = KEYFRAME_PAGE_SIZE
             editingKeyframe = null
             selectedTimelineFrame = 0
+            showSceneEditor = true
             render()
             toast("Animasi dimuat sebagai draft. Periksa nama bone sebelum export.")
         } catch (error: Exception) {
@@ -1096,6 +1141,7 @@ class MainActivity : Activity() {
                     visibleKeyframeCount = KEYFRAME_PAGE_SIZE
                     editingKeyframe = null
                     selectedTimelineFrame = 0
+                    showSceneEditor = true
                     render()
                 }
             }
