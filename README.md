@@ -7,6 +7,14 @@ Android-first animation workspace for GTA San Andreas IFP modding.
 **Minimum Android:** 6.0 (API 23)  
 **Build:** Android Gradle Plugin 8.7.3, Kotlin 2.0.21, Gradle 8.9, JDK 17
 
+## Minimum device requirements
+
+- **Android 6.0 (API 23) or newer** (`minSdk = 23` in the app build).
+- **OpenGL ES 2.0 GPU support** for the 3D mannequin viewport.
+- **RAM:** no fixed runtime minimum is enforced; 3 GB or more is a practical recommendation for smoother multitasking.
+- **Storage:** keep at least 500 MB free as a practical allowance for the APK, imported animation files and saved projects; this is not an app-enforced threshold.
+- **Internet:** not required for the core local editing workflow.
+
 ## Current alpha features
 
 - Open IFP and project files through Android Storage Access Framework.
