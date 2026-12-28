@@ -2,7 +2,7 @@
 
 Android-first animation workspace for GTA San Andreas IFP modding.
 
-**Current version:** 0.3.0-alpha01  
+**Current version:** 0.3.0-alpha02  
 **Application ID:** `net.damz.ifpstudio`  
 **Minimum Android:** 6.0 (API 23)  
 **Build:** Android Gradle Plugin 8.7.3, Kotlin 2.0.21, Gradle 8.9, JDK 17
@@ -17,6 +17,9 @@ Android-first animation workspace for GTA San Andreas IFP modding.
 - Convert an imported ANP3 animation into an editable draft.
 - Create, edit and delete Euler rotation keyframes with a touch timeline.
 - Undo and redo the last 25 keyframe changes, including translation-track state.
+- Duplicate a complete multi-bone pose to another frame with collision checks.
+- Move a complete multi-bone pose to another frame atomically, with confirmation and Undo.
+- Clear all keyframes on the selected frame, with confirmation and Undo.
 - Duplicate a selected bone keyframe to another frame without silently overwriting an existing pose.
 - Search keyframes by bone-name substring or exact frame number, with pagination applied to filtered results.
 - Set optional per-track translation values and retain them in project JSON.
@@ -54,6 +57,10 @@ The format reader/writer is based on the documented GTA SA layout and reverse-en
 4. Add ANPK parsing and multi-animation/source-pack editing.
 5. Expand interpolation and animation playback, then stabilize IFP export.
 
+## Testing the alpha build
+
+Follow the Indonesian smoke-test checklist in [`TESTING-ID.md`](TESTING-ID.md). Download the **debug APK** artifact for installation. The release APK from CI is unsigned and is provided only as a build output, not as the recommended install package. CI debug builds may use a different debug signing key on each run; uninstall an older CI debug build before installing a new one if Android reports a signature conflict.
+
 ## Build locally
 
 Open this repository in Android Studio with JDK 17 and allow Gradle to sync.
@@ -66,7 +73,7 @@ The debug APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## GitHub Actions
 
-Every push or pull request to `main` runs unit tests and builds debug/release APKs. APK artifacts are available from the Actions run under the artifact name `Damz-IFP-Studio-v0.3.0-alpha01`.
+Every push or pull request to `main` runs unit tests and builds debug/release APKs. The Actions run uploads two separate artifacts: `Damz-IFP-Studio-v0.3.0-alpha02-debug` (installable test APK) and `Damz-IFP-Studio-v0.3.0-alpha02-release-unsigned` (unsigned release output).
 
 ## License
 
