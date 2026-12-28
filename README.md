@@ -2,7 +2,7 @@
 
 Android-first animation workspace for GTA San Andreas IFP modding.
 
-**Current version:** 0.3.0-alpha03  
+**Current version:** 0.3.0-alpha04  
 **Application ID:** `net.damz.ifpstudio`  
 **Minimum Android:** 6.0 (API 23)  
 **Build:** Android Gradle Plugin 8.7.3, Kotlin 2.0.21, Gradle 8.9, JDK 17
@@ -16,6 +16,8 @@ Android-first animation workspace for GTA San Andreas IFP modding.
 - **Internet:** not required for the core local editing workflow.
 
 ## Current alpha features
+
+- Open each new or imported animation in a dedicated scene editor workspace with a quick return to the workshop.
 
 - Open IFP and project files through Android Storage Access Framework.
 - Parse GTA SA ANP3 package headers, animation names, bone/sequence records and keyframe payloads.
