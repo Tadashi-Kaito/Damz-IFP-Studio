@@ -13,7 +13,8 @@ internal data class DraftKeyframe(
 
 internal data class SampledAnimationPose(
     val rotations: Map<String, FloatArray>,
-    val rootTranslation: FloatArray
+    val rootTranslation: FloatArray,
+    val translations: Map<String, FloatArray> = emptyMap()
 )
 
 /**
@@ -47,6 +48,7 @@ internal class AnimationPoseSampler(keyframes: List<DraftKeyframe>) {
         }
 
         val rotations = linkedMapOf<String, FloatArray>()
+        val translations = linkedMapOf<String, FloatArray>()
         var rootTrack: Track? = null
         var rootTranslation = FloatArray(3)
 
@@ -59,6 +61,11 @@ internal class AnimationPoseSampler(keyframes: List<DraftKeyframe>) {
                 from + (to - from) * amount
 
             rotations[track.name] = interpolateRotation(before, after, amount)
+            translations[track.name] = floatArrayOf(
+                interpolateLinear(before.px, after.px),
+                interpolateLinear(before.py, after.py),
+                interpolateLinear(before.pz, after.pz)
+            )
 
             if (track.normalizedName in ROOT_ALIASES &&
                 (rootTrack == null || ROOT_ALIASES.indexOf(track.normalizedName) <
@@ -73,7 +80,7 @@ internal class AnimationPoseSampler(keyframes: List<DraftKeyframe>) {
             }
         }
 
-        return SampledAnimationPose(rotations, rootTranslation)
+        return SampledAnimationPose(rotations, rootTranslation, translations)
     }
 
 
