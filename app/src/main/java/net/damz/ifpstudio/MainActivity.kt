@@ -412,7 +412,9 @@ class MainActivity : Activity() {
                 }
                 current.keyframes.removeAll { it.bone == boneName && it.frame == frame }
                 current.keyframes += DraftKeyframe(boneName, frame, x, y, z, posX, posY, posZ)
-                if (selectedPose != null && selectedPose.bone != boneName) {
+                if (selectedPose != null && selectedPose.bone != boneName &&
+                    current.keyframes.none { it.bone == selectedPose.bone }
+                ) {
                     current.translationBones.remove(selectedPose.bone)
                 }
                 if (translationCheck.isChecked) current.translationBones.add(boneName)
@@ -425,6 +427,35 @@ class MainActivity : Activity() {
             }
         }, lp(bottom = 7))
         if (selectedPose != null) {
+            card.addView(actionButton("DUPLIKASI KEYFRAME KE FRAME", 0xFF2A3948.toInt()) {
+                val targetFrame = parseTimelineFrameInput(
+                    frameInput.text.toString(),
+                    current.frameCount
+                )
+                if (targetFrame == null) {
+                    toast("Masukkan nomor frame 0-${current.frameCount - 1}.")
+                } else {
+                    try {
+                        val duplicated = duplicateKeyframeToFrame(
+                            current.keyframes,
+                            selectedPose,
+                            targetFrame,
+                            current.frameCount
+                        )
+                        draftHistory.record(current.keyframes, current.translationBones)
+                        current.keyframes += duplicated
+                        current.keyframes.sortWith(
+                            compareBy<DraftKeyframe> { it.bone }.thenBy { it.frame }
+                        )
+                        selectedTimelineFrame = targetFrame
+                        editingKeyframe = duplicated
+                        render()
+                        toast("Keyframe disalin ke frame $targetFrame.")
+                    } catch (error: IllegalArgumentException) {
+                        toast(error.message ?: "Keyframe tidak dapat diduplikasi.")
+                    }
+                }
+            }, lp(bottom = 7))
             card.addView(actionButton("BATAL EDIT", 0xFF2A3948.toInt()) {
                 editingKeyframe = null
                 render()
