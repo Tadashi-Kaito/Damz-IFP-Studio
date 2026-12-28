@@ -212,6 +212,9 @@ object IfpParser {
                     }
 
                     cumulativeTime += deltaTime
+                    if (!cumulativeTime.isFinite()) {
+                        throw ParseFailure("Akumulasi waktu keyframe pada '$boneName' tidak valid.")
+                    }
                     keyframes += IfpKeyframe(
                         timeSeconds = deltaTime,
                         cumulativeTimeSeconds = cumulativeTime,

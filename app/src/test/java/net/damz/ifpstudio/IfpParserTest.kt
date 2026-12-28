@@ -88,6 +88,23 @@ class IfpParserTest {
     }
 
     @Test
+    fun rejectsNonFiniteCumulativeKeyframeTime() {
+        val file = buildAnp3(
+            frameType = 1,
+            uncompressedFrames = listOf(
+                UncompressedFrame(0f, 0f, 0f, 1f, Float.MAX_VALUE, 0f, 0f, 0f),
+                UncompressedFrame(0f, 0f, 0f, 1f, Float.MAX_VALUE, 0f, 0f, 0f)
+            )
+        )
+
+        val report = IfpParser.inspect(file)
+
+        assertTrue(report.animations.isEmpty())
+        assertNotNull(report.warning)
+        assertTrue(report.warning!!.contains("Akumulasi waktu keyframe"))
+    }
+
+    @Test
     fun reportsTruncatedKeyframeDataInsteadOfCrashing() {
         val full = buildAnp3(
             frameType = 4,

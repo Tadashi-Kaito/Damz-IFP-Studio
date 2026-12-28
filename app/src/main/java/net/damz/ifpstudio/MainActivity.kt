@@ -506,6 +506,10 @@ class MainActivity : Activity() {
 
     private fun makeDraftFromImportedAnimation(animation: IfpAnimation) {
         try {
+            val sourceKeyframeCount = animation.boneTracks.sumOf { it.keyframes.size.toLong() }
+            require(sourceKeyframeCount in 1..MAX_DRAFT_KEYFRAMES.toLong()) {
+                "Animasi memiliki $sourceKeyframeCount keyframe; editor membatasi draft hingga $MAX_DRAFT_KEYFRAMES."
+            }
             val imported = mutableListOf<DraftKeyframe>()
             val translationBones = mutableSetOf<String>()
             var maximumFrame = 0
@@ -513,7 +517,16 @@ class MainActivity : Activity() {
                 if (track.hasTranslation) translationBones += track.name
                 val keyByFrame = linkedMapOf<Int, DraftKeyframe>()
                 track.keyframes.forEach { key ->
-                    val frame = (max(0f, key.cumulativeTimeSeconds) * 60f).roundToInt()
+                    require(key.cumulativeTimeSeconds.isFinite() && key.cumulativeTimeSeconds >= 0f) {
+                        "Waktu keyframe pada bone '${track.name}' tidak valid."
+                    }
+                    val frame = (key.cumulativeTimeSeconds * 60f).roundToInt()
+                    require(frame in 0 until 3000) {
+                        "Waktu keyframe pada bone '${track.name}' melebihi durasi editor 3000 frame."
+                    }
+                    require(!keyByFrame.containsKey(frame)) {
+                        "Keyframe bone '${track.name}' bertabrakan pada frame $frame dalam resolusi 60 FPS; impor dibatalkan agar data tidak hilang."
+                    }
                     val angles = quaternionToEulerDegrees(
                         key.rotationX, key.rotationY, key.rotationZ, key.rotationW
                     )
